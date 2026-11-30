@@ -1,0 +1,529 @@
+/**
+ * Сервер олимпиады «У истоков наук» — Google Apps Script.
+ * Хранит результаты в Google Таблице, тесты и сканы 2-го тура — в папке Google Диска.
+ *
+ * Установка: см. README.md (раздел «Шаг 2»). Коротко:
+ *   1) создать Google Таблицу → Расширения → Apps Script → вставить этот файл;
+ *   2) выполнить функцию setup() один раз;
+ *   3) загрузить JSON-тесты в папку «Олимпиада/Тесты_1_тур», задания 2-го тура — в «Олимпиада/Тур2_задания»;
+ *   4) Развернуть → Новое развертывание → Веб-приложение (запуск от моего имени, доступ: все).
+ */
+
+var SH_SETTINGS = 'Настройки';
+var SH_RESULTS = 'Результаты_1_тур';
+var SH_TOUR2 = 'Тур_2_работы';
+var SH_LISTS = 'Списки';
+
+var RESULT_HEADERS = ['ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
+  'Начало', 'Последнее сохранение', 'Срок', 'Статус', 'Правильно', 'Неправильно', 'Без ответа',
+  'Всего', 'Процент', 'Уходы со страницы', 'Ответы (JSON)', 'Ключ', 'Порядок вопросов'];
+var COL = {};
+RESULT_HEADERS.forEach(function (h, i) { COL[h] = i + 1; });
+
+var TOUR2_HEADERS = ['Время загрузки', 'ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
+  'Файл', 'Ссылка', 'Размер, КБ'];
+
+var DEFAULT_SETTINGS = [
+  ['Дата', '', 'ГГГГ-ММ-ДД. Пусто = каждый день (удобно для репетиции)'],
+  ['Тур1_начало', '10:00', 'С этого времени можно начать тест'],
+  ['Тур1_конец', '10:30', 'В это время тест закрывается у всех'],
+  ['Тур1_минут', '30', 'Длительность теста для одного ученика'],
+  ['Тур2_начало', '10:45', 'С этого времени открывается задание 2-го тура'],
+  ['Тур2_конец', '11:45', 'Окончание 2-го тура'],
+  ['Тур2_загрузка_до', '11:55', 'До этого времени принимаются PDF (время на сканирование)'],
+  ['Показывать_результат', 'нет', 'да / нет — показывать ученику баллы после теста'],
+  ['Пароль_админа', 'olymp2026', 'Пароль для страницы admin.html — ОБЯЗАТЕЛЬНО поменяйте'],
+  ['ID_папки', '', 'Заполняется автоматически функцией setup()'],
+];
+
+var SUBJECT_NAMES = {
+  math: { rus: 'Математика', kaz: 'Математика' },
+  physics: { rus: 'Физика', kaz: 'Физика' },
+  informatics: { rus: 'Информатика', kaz: 'Информатика' }
+};
+
+// ------------------------------------------------------------------ установка
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone('Asia/Almaty');
+
+  var st = ss.getSheetByName(SH_SETTINGS) || ss.insertSheet(SH_SETTINGS);
+  if (st.getLastRow() < 2) {
+    st.getRange(1, 1, 1, 3).setValues([['Параметр', 'Значение', 'Пояснение']]).setFontWeight('bold');
+    st.getRange(2, 1, DEFAULT_SETTINGS.length, 3).setNumberFormat('@').setValues(DEFAULT_SETTINGS);
+    st.setColumnWidth(1, 200); st.setColumnWidth(2, 160); st.setColumnWidth(3, 480);
+  }
+
+  var rs = ss.getSheetByName(SH_RESULTS) || ss.insertSheet(SH_RESULTS);
+  if (rs.getLastRow() < 1) {
+    rs.getRange(1, 1, 1, RESULT_HEADERS.length).setValues([RESULT_HEADERS]).setFontWeight('bold');
+    rs.setFrozenRows(1);
+  }
+  var t2 = ss.getSheetByName(SH_TOUR2) || ss.insertSheet(SH_TOUR2);
+  if (t2.getLastRow() < 1) {
+    t2.getRange(1, 1, 1, TOUR2_HEADERS.length).setValues([TOUR2_HEADERS]).setFontWeight('bold');
+    t2.setFrozenRows(1);
+  }
+  var ls = ss.getSheetByName(SH_LISTS) || ss.insertSheet(SH_LISTS);
+  if (ls.getLastRow() < 1) {
+    ls.getRange(1, 1, 1, 2).setValues([['Район', 'Школа (необязательно)']]).setFontWeight('bold');
+  }
+
+  // папки на Диске
+  var folderId = getSetting_('ID_папки');
+  var root;
+  try { root = folderId ? DriveApp.getFolderById(folderId) : null; } catch (e) { root = null; }
+  if (!root) {
+    root = DriveApp.createFolder('Олимпиада — У истоков наук');
+    setSetting_('ID_папки', root.getId());
+  }
+  ['Тесты_1_тур', 'Тур2_задания', 'Тур2_работы_учеников'].forEach(function (n) { subFolder_(root, n); });
+  var del = ss.getSheetByName('Лист1') || ss.getSheetByName('Sheet1');
+  if (del && ss.getSheets().length > 1) ss.deleteSheet(del);
+  Logger.log('Готово. Папка: ' + root.getUrl());
+}
+
+/** Проверка: какие тесты и задания найдены на Диске. Запустите после загрузки файлов. */
+function checkFiles() {
+  var root = rootFolder_();
+  var it = subFolder_(root, 'Тесты_1_тур').getFiles(), n = 0;
+  while (it.hasNext()) {
+    var f = it.next();
+    try {
+      var t = JSON.parse(f.getBlob().getDataAsString('UTF-8'));
+      Logger.log('Тест ' + f.getName() + ': ' + t.questions.length + ' вопросов');
+      n++;
+    } catch (e) { Logger.log('ОШИБКА в ' + f.getName() + ': ' + e); }
+  }
+  Logger.log('Тестов найдено: ' + n);
+  var it2 = subFolder_(root, 'Тур2_задания').getFiles();
+  while (it2.hasNext()) {
+    var g = it2.next();
+    var p = parseTaskName_(g.getName());
+    Logger.log('Задание 2 тура ' + g.getName() + ' → ' + (p ? p.cls + ' ' + p.subject + ' ' + p.lang : 'НЕ РАСПОЗНАНО (имя файла)'));
+  }
+}
+
+// ------------------------------------------------------------------ веб-API
+function doGet(e) {
+  return json_({ ok: true, service: 'olympiad', now: Date.now() });
+}
+
+function doPost(e) {
+  var req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad_request' }); }
+  try {
+    var fn = {
+      config: apiConfig_, start: apiStart_, save: apiSave_,
+      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_
+    }[req.action];
+    if (!fn) return json_({ ok: false, error: 'unknown_action' });
+    var res = fn(req);
+    res.now = Date.now();
+    return json_(res);
+  } catch (err) {
+    return json_({ ok: false, error: 'server', message: String(err && err.message || err), now: Date.now() });
+  }
+}
+
+function apiConfig_(req) {
+  var w = windows_();
+  return {
+    ok: true, windows: w, minutes: Number(getSetting_('Тур1_минут') || 30),
+    available: availableTests_(), districts: lists_()
+  };
+}
+
+/** Начать (или продолжить) тест. */
+function apiStart_(req) {
+  var p = cleanProfile_(req.profile);
+  if (!p) return { ok: false, error: 'profile' };
+  var w = windows_(), now = Date.now();
+  if (now < w.t1start) return { ok: false, error: 'not_started', windows: w };
+
+  var test = loadTest_(p.cls, p.subject, p.lang);
+  if (!test) return { ok: false, error: 'no_test' };
+
+  var sh = sheet_(SH_RESULTS);
+  var key = personKey_(p);
+  var row = findRow_(sh, COL['Ключ'], key);
+  var rec;
+  if (row) {
+    rec = readRow_(sh, row);
+  } else {
+    if (now >= w.t1end) return { ok: false, error: 'finished', windows: w };
+    var lock = LockService.getScriptLock();
+    lock.waitLock(25000);
+    try {
+      row = findRow_(sh, COL['Ключ'], key);
+      if (row) {
+        rec = readRow_(sh, row);
+      } else {
+        var minutes = Number(getSetting_('Тур1_минут') || 30);
+        var deadline = Math.min(now + minutes * 60000, w.t1end);
+        var id = Utilities.getUuid().slice(0, 8);
+        var vals = new Array(RESULT_HEADERS.length).fill('');
+        vals[COL['ID'] - 1] = id;
+        vals[COL['ФИО'] - 1] = p.fio; vals[COL['Район'] - 1] = p.district; vals[COL['Школа'] - 1] = p.school;
+        vals[COL['Класс'] - 1] = p.cls; vals[COL['Предмет'] - 1] = subjectName_(p.subject, 'rus');
+        vals[COL['Язык'] - 1] = p.lang === 'kaz' ? 'каз' : 'рус';
+        vals[COL['Начало'] - 1] = new Date(now); vals[COL['Срок'] - 1] = new Date(deadline);
+        vals[COL['Статус'] - 1] = 'идёт тест';
+        vals[COL['Всего'] - 1] = test.questions.length;
+        vals[COL['Правильно'] - 1] = 0; vals[COL['Неправильно'] - 1] = 0;
+        vals[COL['Без ответа'] - 1] = test.questions.length; vals[COL['Процент'] - 1] = 0;
+        vals[COL['Уходы со страницы'] - 1] = 0;
+        vals[COL['Ответы (JSON)'] - 1] = '{}';
+        vals[COL['Ключ'] - 1] = key;
+        sh.appendRow(vals);
+        SpreadsheetApp.flush();
+        rec = { id: id, deadline: deadline, status: 'идёт тест', answers: {} };
+      }
+    } finally { lock.releaseLock(); }
+  }
+  var finished = rec.status === 'завершён' || now > rec.deadline + 60000;
+  return {
+    ok: true, id: rec.id, deadline: rec.deadline, finished: finished,
+    answers: rec.answers, profile: p,
+    questions: finished ? [] : publicQuestions_(test)
+  };
+}
+
+/** Автосохранение и завершение. answers = { "номер вопроса": индекс исходного варианта } */
+function apiSave_(req) {
+  var sh = sheet_(SH_RESULTS);
+  var row = findRow_(sh, COL['ID'], String(req.id || ''));
+  if (!row) return { ok: false, error: 'not_found' };
+  var rec = readRow_(sh, row);
+  var now = Date.now();
+  var late = now > rec.deadline + 60000; // минута запаса на сеть
+  if (rec.status === 'завершён') return { ok: true, finished: true, late: true };
+  if (late && !req.final) return { ok: false, error: 'time_over', finished: true };
+
+  var test = loadTest_(rec.cls, rec.subjectCode, rec.lang);
+  var answers = late ? rec.answers : sanitizeAnswers_(req.answers, test);
+  var sc = score_(test, answers);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var updates = {};
+    updates['Последнее сохранение'] = new Date(now);
+    updates['Правильно'] = sc.correct; updates['Неправильно'] = sc.wrong;
+    updates['Без ответа'] = sc.empty; updates['Всего'] = sc.total;
+    updates['Процент'] = sc.percent;
+    updates['Ответы (JSON)'] = JSON.stringify(answers);
+    if (req.leaves != null) updates['Уходы со страницы'] = Number(req.leaves) || 0;
+    if (req.order) updates['Порядок вопросов'] = String(req.order).slice(0, 200);
+    if (req.final || late) updates['Статус'] = 'завершён';
+    var r = sh.getRange(row, 1, 1, RESULT_HEADERS.length);
+    var vals = r.getValues()[0];
+    Object.keys(updates).forEach(function (k) { vals[COL[k] - 1] = updates[k]; });
+    r.setValues([vals]);
+  } finally { lock.releaseLock(); }
+  var res = { ok: true, finished: !!(req.final || late) };
+  if (res.finished && String(getSetting_('Показывать_результат')).toLowerCase() === 'да') res.score = sc;
+  return res;
+}
+
+/** Задание 2-го тура: ссылка на документ появляется только после начала тура. */
+function apiTour2_(req) {
+  var p = cleanProfile_(req.profile);
+  if (!p) return { ok: false, error: 'profile' };
+  var w = windows_(), now = Date.now();
+  var res = { ok: true, windows: w, uploads: myUploads_(p) };
+  if (now < w.t2start) { res.state = 'wait'; return res; }
+  // open — задание видно и можно загружать; upload — задание закрыто, только загрузка PDF; closed — всё закрыто
+  res.state = now <= w.t2end ? 'open' : now <= w.t2upload ? 'upload' : 'closed';
+  if (res.state !== 'open') { closeTaskSharing_(); return res; }
+  var f = findTaskFile_(p.cls, p.subject, p.lang);
+  if (f) {
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+    res.taskUrl = 'https://drive.google.com/file/d/' + f.getId() + '/preview';
+    res.taskOpenUrl = 'https://drive.google.com/file/d/' + f.getId() + '/view';
+    res.taskName = f.getName();
+  } else {
+    res.taskMissing = true;
+  }
+  return res;
+}
+
+/** После окончания 2-го тура закрываем доступ по ссылке к заданиям (владелец доступ сохраняет). */
+function closeTaskSharing_() {
+  var cache = CacheService.getScriptCache();
+  var flag = 'tasks_closed_' + windows_().date;
+  if (cache.get(flag)) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    if (cache.get(flag)) return;
+    var it = subFolder_(rootFolder_(), 'Тур2_задания').getFiles();
+    while (it.hasNext()) {
+      try { it.next().setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) { }
+    }
+    cache.put(flag, '1', 21600);
+  } finally { lock.releaseLock(); }
+}
+
+/** Приём PDF-скана 2-го тура. */
+function apiUpload_(req) {
+  var p = cleanProfile_(req.profile);
+  if (!p) return { ok: false, error: 'profile' };
+  var w = windows_(), now = Date.now();
+  if (now < w.t2start) return { ok: false, error: 'not_started' };
+  if (now > w.t2upload + 60000) return { ok: false, error: 'closed' };
+  var b64 = String(req.data || '');
+  if (!b64) return { ok: false, error: 'empty' };
+  var bytes = Utilities.base64Decode(b64);
+  if (bytes.length > 25 * 1024 * 1024) return { ok: false, error: 'too_big' };
+  var head = String.fromCharCode.apply(null, bytes.slice(0, 5).map(function (b) { return b & 0xff; }));
+  if (head !== '%PDF-') return { ok: false, error: 'not_pdf' };
+
+  var root = rootFolder_();
+  var base = subFolder_(root, 'Тур2_работы_учеников');
+  var folder = subFolder_(base, p.cls + ' класс ' + subjectName_(p.subject, 'rus') + ' ' + (p.lang === 'kaz' ? 'каз' : 'рус'));
+  var stamp = Utilities.formatDate(new Date(now), 'Asia/Almaty', 'HH-mm-ss');
+  var name = (p.fio + ' — ' + p.school + ' — ' + stamp + '.pdf').replace(/[\\\/:*?"<>|]/g, '_');
+  var file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    sheet_(SH_TOUR2).appendRow([new Date(now), String(req.id || ''), p.fio, p.district, p.school, p.cls,
+      subjectName_(p.subject, 'rus'), p.lang === 'kaz' ? 'каз' : 'рус', name, file.getUrl(), Math.round(bytes.length / 1024)]);
+  } finally { lock.releaseLock(); }
+  return { ok: true, name: name, uploads: myUploads_(p) };
+}
+
+/** Данные для admin.html (выгрузка в Excel). */
+function apiAdmin_(req) {
+  if (String(req.password || '') !== String(getSetting_('Пароль_админа'))) return { ok: false, error: 'password' };
+  var sh = sheet_(SH_RESULTS);
+  var vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, RESULT_HEADERS.length).getValues() : [];
+  var now = Date.now();
+  var tests = {};
+  var rows = vals.map(function (v) {
+    var o = {};
+    RESULT_HEADERS.forEach(function (h, i) { o[h] = v[i] instanceof Date ? v[i].getTime() : v[i]; });
+    if (o['Статус'] !== 'завершён' && o['Срок'] && now > o['Срок'] + 60000) o['Статус'] = 'время вышло';
+    // разбор по вопросам: + / - / пусто
+    var code = subjectCode_(o['Предмет']), lang = o['Язык'] === 'каз' ? 'kaz' : 'rus';
+    var tk = o['Класс'] + '_' + code + '_' + lang;
+    if (!(tk in tests)) tests[tk] = loadTest_(String(o['Класс']), code, lang);
+    var t = tests[tk], ans = {};
+    try { ans = JSON.parse(o['Ответы (JSON)'] || '{}'); } catch (e) { }
+    o.detail = t ? t.questions.map(function (q) {
+      var a = ans[String(q.n)];
+      return a == null ? '' : (Number(a) === q.answer ? '+' : '-');
+    }) : [];
+    delete o['Ответы (JSON)']; delete o['Ключ']; delete o['Порядок вопросов'];
+    return o;
+  });
+  var t2 = sheet_(SH_TOUR2);
+  var uploads = t2.getLastRow() > 1 ? t2.getRange(2, 1, t2.getLastRow() - 1, TOUR2_HEADERS.length).getValues().map(function (v) {
+    var o = {}; TOUR2_HEADERS.forEach(function (h, i) { o[h] = v[i] instanceof Date ? v[i].getTime() : v[i]; }); return o;
+  }) : [];
+  return { ok: true, results: rows, uploads: uploads, windows: windows_() };
+}
+
+// ------------------------------------------------------------------ тесты
+function loadTest_(cls, subject, lang) {
+  var name = cls + '_' + subject + '_' + lang + '.json';
+  var cache = CacheService.getScriptCache();
+  var parts = cache.get('t:' + name);
+  if (parts) {
+    var chunks = [];
+    for (var i = 0; i < Number(parts); i++) chunks.push(cache.get('t:' + name + ':' + i));
+    if (chunks.every(function (c) { return c != null; })) return JSON.parse(chunks.join(''));
+  }
+  var it = subFolder_(rootFolder_(), 'Тесты_1_тур').getFilesByName(name);
+  if (!it.hasNext()) return null;
+  var txt = it.next().getBlob().getDataAsString('UTF-8');
+  var test = JSON.parse(txt);
+  try { // кэш по кускам по 90 КБ на 10 минут
+    var size = 90000, n = Math.ceil(txt.length / size), obj = {};
+    for (var j = 0; j < n; j++) obj['t:' + name + ':' + j] = txt.substr(j * size, size);
+    obj['t:' + name] = String(n);
+    cache.putAll(obj, 600);
+  } catch (e) { }
+  return test;
+}
+
+function publicQuestions_(test) {
+  return test.questions.map(function (q) {
+    return { n: q.n, stem: q.stem, options: q.options, fixedOrder: !!q.fixedOrder };
+  });
+}
+
+function sanitizeAnswers_(a, test) {
+  var out = {};
+  if (!a || typeof a !== 'object') return out;
+  test.questions.forEach(function (q) {
+    var v = a[String(q.n)];
+    if (v != null && v !== '' && Number(v) >= 0 && Number(v) < q.options.length) out[String(q.n)] = Number(v);
+  });
+  return out;
+}
+
+function score_(test, answers) {
+  var c = 0, w = 0, e = 0;
+  test.questions.forEach(function (q) {
+    var a = answers[String(q.n)];
+    if (a == null) e++; else if (Number(a) === q.answer) c++; else w++;
+  });
+  var total = test.questions.length;
+  return { correct: c, wrong: w, empty: e, total: total, percent: total ? Math.round(c / total * 1000) / 10 : 0 };
+}
+
+function availableTests_() {
+  var cache = CacheService.getScriptCache();
+  var c = cache.get('available');
+  if (c) return JSON.parse(c);
+  var it = subFolder_(rootFolder_(), 'Тесты_1_тур').getFiles(), list = [];
+  while (it.hasNext()) {
+    var m = it.next().getName().match(/^(\d+)_([a-z]+)_(kaz|rus)\.json$/);
+    if (m) list.push({ cls: m[1], subject: m[2], lang: m[3] });
+  }
+  cache.put('available', JSON.stringify(list), 120);
+  return list;
+}
+
+function findTaskFile_(cls, subject, lang) {
+  var it = subFolder_(rootFolder_(), 'Тур2_задания').getFiles();
+  while (it.hasNext()) {
+    var f = it.next(), p = parseTaskName_(f.getName());
+    if (p && p.cls === String(cls) && p.subject === subject && p.lang === lang) return f;
+  }
+  return null;
+}
+
+/** «7 класс Физика РУС.docx», «8-сынып Физика КАЗ.pdf», «9_math_rus.pdf» → {cls, subject, lang} */
+function parseTaskName_(name) {
+  var n = name.toLowerCase();
+  if (/ответ|жауап/.test(n)) return null;
+  var m = n.match(/^(\d+)/); if (!m) return null;
+  var subject = /матем|math/.test(n) ? 'math' : /физ|phys/.test(n) ? 'physics' : /информ|inform/.test(n) ? 'informatics' : null;
+  var lang = /каз|kaz|қаз/.test(n) ? 'kaz' : /рус|rus/.test(n) ? 'rus' : null;
+  if (!subject || !lang) return null;
+  return { cls: m[1], subject: subject, lang: lang };
+}
+
+function myUploads_(p) {
+  var sh = sheet_(SH_TOUR2);
+  if (sh.getLastRow() < 2) return [];
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, TOUR2_HEADERS.length).getValues();
+  var key = personKey_(p);
+  return vals.filter(function (v) {
+    return personKey_({ fio: v[2], school: v[4], cls: v[5], subject: subjectCode_(v[6]), lang: v[7] === 'каз' ? 'kaz' : 'rus' }) === key;
+  }).map(function (v) { return { time: v[0] instanceof Date ? v[0].getTime() : v[0], name: v[8] }; });
+}
+
+// ------------------------------------------------------------------ вспомогательное
+function windows_() {
+  var tz = 'Asia/Almaty';
+  var dv = getSetting_('Дата');
+  var date = dv instanceof Date ? Utilities.formatDate(dv, tz, 'yyyy-MM-dd') : String(dv || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  function t(name, def) {
+    var v = getSetting_(name);
+    if (v instanceof Date) v = Utilities.formatDate(v, tz, 'HH:mm');
+    v = String(v || def).trim();
+    return Utilities.parseDate(date + ' ' + v, tz, 'yyyy-MM-dd HH:mm').getTime();
+  }
+  return {
+    date: date,
+    t1start: t('Тур1_начало', '10:00'), t1end: t('Тур1_конец', '10:30'),
+    t2start: t('Тур2_начало', '10:45'), t2end: t('Тур2_конец', '11:45'),
+    t2upload: t('Тур2_загрузка_до', '11:55')
+  };
+}
+
+function cleanProfile_(p) {
+  if (!p) return null;
+  var s = function (x, n) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n || 150); };
+  var o = {
+    fio: s(p.fio), district: s(p.district), school: s(p.school),
+    cls: s(p.cls, 2), subject: s(p.subject, 20), lang: s(p.lang, 3)
+  };
+  if (!o.fio || !o.district || !o.school) return null;
+  if (['7', '8', '9'].indexOf(o.cls) < 0) return null;
+  if (!SUBJECT_NAMES[o.subject]) return null;
+  if (['kaz', 'rus'].indexOf(o.lang) < 0) return null;
+  return o;
+}
+
+function personKey_(p) {
+  return [p.fio, p.school, p.cls, p.subject, p.lang].map(function (x) {
+    return String(x).toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-яәғқңөұүһі]/g, '');
+  }).join('|');
+}
+
+function subjectName_(code, lang) { return (SUBJECT_NAMES[code] || {})[lang] || code; }
+function subjectCode_(name) {
+  for (var k in SUBJECT_NAMES) if (SUBJECT_NAMES[k].rus === name || SUBJECT_NAMES[k].kaz === name || k === name) return k;
+  return name;
+}
+
+function readRow_(sh, row) {
+  var v = sh.getRange(row, 1, 1, RESULT_HEADERS.length).getValues()[0];
+  var g = function (h) { return v[COL[h] - 1]; };
+  var ans = {};
+  try { ans = JSON.parse(g('Ответы (JSON)') || '{}'); } catch (e) { }
+  var dl = g('Срок');
+  return {
+    id: String(g('ID')), cls: String(g('Класс')), subjectCode: subjectCode_(g('Предмет')),
+    lang: g('Язык') === 'каз' ? 'kaz' : 'rus', status: g('Статус'),
+    deadline: dl instanceof Date ? dl.getTime() : Number(dl), answers: ans
+  };
+}
+
+function findRow_(sh, col, value) {
+  if (sh.getLastRow() < 2) return 0;
+  var f = sh.getRange(2, col, sh.getLastRow() - 1, 1).createTextFinder(value).matchEntireCell(true).findNext();
+  return f ? f.getRow() : 0;
+}
+
+var _settings = null;
+function getSetting_(name) {
+  if (!_settings) {
+    _settings = {};
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_SETTINGS);
+    if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) { _settings[r[0]] = r[1]; });
+  }
+  return _settings[name];
+}
+
+function setSetting_(name, value) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_SETTINGS);
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < vals.length; i++) if (vals[i][0] === name) { sh.getRange(i + 2, 2).setValue(value); break; }
+  _settings = null;
+}
+
+function lists_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LISTS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var out = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    var d = String(r[0]).trim(); if (!d) return;
+    out[d] = out[d] || [];
+    if (String(r[1]).trim()) out[d].push(String(r[1]).trim());
+  });
+  return Object.keys(out).map(function (d) { return { district: d, schools: out[d] }; });
+}
+
+function rootFolder_() {
+  var id = getSetting_('ID_папки');
+  if (!id) throw new Error('Сначала выполните setup()');
+  return DriveApp.getFolderById(id);
+}
+
+function subFolder_(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function sheet_(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}

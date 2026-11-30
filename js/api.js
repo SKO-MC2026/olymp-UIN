@@ -1,0 +1,146 @@
+/* Связь с сервером (Google Apps Script) + демо-режим без сервера. */
+(function () {
+  var cfg = window.OLYMP_CONFIG || {};
+  var offset = 0; // разница часов сервера и компьютера
+
+  function now() { return Date.now() + offset; }
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function call(action, data, opts) {
+    opts = opts || {};
+    var payload = Object.assign({ action: action }, data || {});
+    var tries = opts.tries || 4;
+    var lastErr;
+    for (var i = 0; i < tries; i++) {
+      try {
+        var res = cfg.API_URL ? await realCall(payload) : await Demo.handle(payload);
+        if (res && res.now) offset = res.now - Date.now();
+        if (res && res.ok === false && res.error === 'server' && i < tries - 1) {
+          lastErr = new Error(res.message || 'server');
+          await sleep(800 * Math.pow(2, i) + Math.random() * 700);
+          continue;
+        }
+        return res;
+      } catch (e) {
+        lastErr = e;
+        if (i < tries - 1) await sleep(800 * Math.pow(2, i) + Math.random() * 700);
+      }
+    }
+    throw lastErr || new Error('network');
+  }
+
+  async function realCall(payload) {
+    // text/plain — чтобы браузер не делал предварительный CORS-запрос
+    var r = await fetch(cfg.API_URL, {
+      method: 'POST', body: JSON.stringify(payload), redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  // ------------------------------------------------------------ ДЕМО
+  var Demo = {
+    key: 'olymp.demo.db',
+    db: function () {
+      try { return JSON.parse(localStorage.getItem(this.key)) || { results: {}, uploads: [] }; }
+      catch (e) { return { results: {}, uploads: [] }; }
+    },
+    store: function (d) { try { localStorage.setItem(this.key, JSON.stringify(d)); } catch (e) { } },
+    windows: function () {
+      // в демо 1 тур идёт прямо сейчас (30 мин), 2 тур тоже открыт
+      var base = Number(sessionStorage.getItem('olymp.demo.base')) || 0;
+      if (!base) { base = Date.now() - 60000; try { sessionStorage.setItem('olymp.demo.base', base); } catch (e) { } }
+      return { date: 'демо', t1start: base, t1end: base + 30 * 60000, t2start: base, t2end: base + 90 * 60000, t2upload: base + 100 * 60000 };
+    },
+    test: function (p) {
+      var qs = (window.DEMO_TEST || []).map(function (q, i) { return Object.assign({ n: i + 1 }, q); });
+      return { questions: qs };
+    },
+    pkey: function (p) { return [p.fio, p.school, p.cls, p.subject, p.lang].join('|').toLowerCase(); },
+    handle: async function (req) {
+      await sleep(250);
+      var w = this.windows(), t = Date.now(), d = this.db();
+      var res;
+      switch (req.action) {
+        case 'config':
+          res = { ok: true, windows: w, minutes: 30, districts: [
+            { district: 'Демо-район', schools: ['Школа №1', 'Школа №2'] }],
+            available: [7, 8, 9].reduce(function (a, c) {
+              ['math', 'physics', 'informatics'].forEach(function (s) { ['kaz', 'rus'].forEach(function (l) { a.push({ cls: String(c), subject: s, lang: l }); }); });
+              return a;
+            }, []) };
+          break;
+        case 'start': {
+          var k = this.pkey(req.profile), r = d.results[k];
+          if (!r) {
+            r = d.results[k] = { id: Math.random().toString(16).slice(2, 10), profile: req.profile, start: t,
+              deadline: Math.min(t + 30 * 60000, w.t1end), answers: {}, status: 'идёт тест', leaves: 0 };
+            this.store(d);
+          }
+          var fin = r.status === 'завершён' || t > r.deadline + 60000;
+          var test = this.test(req.profile);
+          res = { ok: true, id: r.id, deadline: r.deadline, finished: fin, answers: r.answers, profile: req.profile,
+            questions: fin ? [] : test.questions.map(function (q) { return { n: q.n, stem: q.stem, options: q.options, fixedOrder: !!q.fixedOrder }; }) };
+          break;
+        }
+        case 'save': {
+          var rr = null;
+          for (var kk in d.results) if (d.results[kk].id === req.id) rr = d.results[kk];
+          if (!rr) { res = { ok: false, error: 'not_found' }; break; }
+          if (rr.status === 'завершён') { res = { ok: true, finished: true }; break; }
+          rr.answers = req.answers || {}; rr.leaves = req.leaves || 0; rr.saved = t;
+          if (req.final) rr.status = 'завершён';
+          this.store(d);
+          res = { ok: true, finished: !!req.final };
+          break;
+        }
+        case 'tour2': {
+          var mine = d.uploads.filter(function (u) { return u.key === Demo.pkey(req.profile); });
+          var st2 = t < w.t2start ? 'wait' : t <= w.t2end ? 'open' : t <= w.t2upload ? 'upload' : 'closed';
+          res = { ok: true, windows: w, state: st2, uploads: mine };
+          if (st2 === 'open') { res.taskUrl = 'demo-task.html'; res.taskOpenUrl = 'demo-task.html'; res.taskName = 'Демо-задание.pdf'; }
+          break;
+        }
+        case 'upload': {
+          d.uploads.push({ key: this.pkey(req.profile), time: t, name: req.profile.fio + ' — ' + req.filename, profile: req.profile, size: Math.round(req.data.length * 0.75 / 1024) });
+          this.store(d);
+          res = { ok: true, uploads: d.uploads.filter(function (u) { return u.key === Demo.pkey(req.profile); }) };
+          break;
+        }
+        case 'admin': {
+          if (req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
+          var test2 = this.test({});
+          var rows = Object.keys(d.results).map(function (key) {
+            var x = d.results[key], c = 0, wr = 0, e = 0;
+            var det = test2.questions.map(function (q) {
+              var a = x.answers[q.n];
+              if (a == null) { e++; return ''; }
+              if (Number(a) === q.answer) { c++; return '+'; }
+              wr++; return '-';
+            });
+            var st = x.status !== 'завершён' && t > x.deadline + 60000 ? 'время вышло' : x.status;
+            var subj = { math: 'Математика', physics: 'Физика', informatics: 'Информатика' }[x.profile.subject];
+            return { 'ID': x.id, 'ФИО': x.profile.fio, 'Район': x.profile.district, 'Школа': x.profile.school,
+              'Класс': x.profile.cls, 'Предмет': subj, 'Язык': x.profile.lang === 'kaz' ? 'каз' : 'рус',
+              'Начало': x.start, 'Последнее сохранение': x.saved || '', 'Срок': x.deadline, 'Статус': st,
+              'Правильно': c, 'Неправильно': wr, 'Без ответа': e, 'Всего': det.length,
+              'Процент': det.length ? Math.round(c / det.length * 1000) / 10 : 0, 'Уходы со страницы': x.leaves || 0, detail: det };
+          });
+          var ups = d.uploads.map(function (u) {
+            return { 'Время загрузки': u.time, 'ID': '', 'ФИО': u.profile.fio, 'Район': u.profile.district, 'Школа': u.profile.school,
+              'Класс': u.profile.cls, 'Предмет': u.profile.subject, 'Язык': u.profile.lang, 'Файл': u.name, 'Ссылка': '', 'Размер, КБ': u.size };
+          });
+          res = { ok: true, results: rows, uploads: ups, windows: w };
+          break;
+        }
+        default: res = { ok: false, error: 'unknown_action' };
+      }
+      res.now = Date.now();
+      return JSON.parse(JSON.stringify(res));
+    }
+  };
+
+  window.API = { call: call, now: now, isDemo: !cfg.API_URL };
+})();

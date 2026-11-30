@@ -1,0 +1,577 @@
+/* Олимпиада: регистрация → 1 тур (тест) → 2 тур (загрузка PDF). */
+(function () {
+  'use strict';
+  var CFG = window.OLYMP_CONFIG || {};
+  var STORE_KEY = 'olymp.v1';
+  var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика' };
+  var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  // ---------------------------------------------------------------- тексты
+  var T = {
+    rus: {
+      change: 'Сменить участника', t1title: '1 тур — Тестирование', t2title: '2 тур — Письменная работа',
+      start: 'Начать тест', resume: 'Продолжить тест', goT2: 'Перейти ко 2 туру',
+      prev: '← Назад', next: 'Далее →', finish: 'Завершить тест', toMain: 'На главную',
+      left: 'Осталось', q: 'Вопрос {n} из {t}', answered: 'Зелёным — есть ответ',
+      startsIn: 'Начнётся в {t} (через {d})', opensIn: 'Откроется в {t} (через {d})',
+      openNow: 'Тест открыт до {t}', t1closed: 'Время 1 тура закончилось', t1done: 'Тест сдан ✓',
+      t2openNow: 'Задание открыто до {t}, приём PDF до {u}', t2closedS: 'Приём работ закрыт',
+      t2uploadOnly: 'Задание закрыто. Загрузите скан PDF до {t}',
+      t2ended: 'Время 2 тура закончилось — задание закрыто. Отсканируйте свои листы и загрузите PDF ниже до {t}.',
+      upUntil: 'Приём PDF до {t}',
+      rules1: [
+        'Тест состоит из {n} вопросов, у каждого один правильный ответ.',
+        'Время: с {a} до {b} ({m} минут). Таймер показан вверху экрана.',
+        'Вопросы и варианты ответов у каждого участника идут в своём порядке.',
+        'Можно возвращаться к любому вопросу и менять ответ до окончания времени.',
+        'Ответы сохраняются автоматически. Когда время закончится, тест закроется сам — всё, что вы успели отметить, будет засчитано.',
+        'Не закрывайте и не обновляйте страницу и не переключайтесь на другие вкладки — уходы со страницы фиксируются.'
+      ],
+      rules2: [
+        'В {a} здесь откроется задание 2 тура.',
+        'Решайте задания на листах А4. На каждом листе напишите ФИО, класс и школу.',
+        'До {b} отсканируйте все листы в ОДИН PDF-файл и загрузите его на этой странице (приём до {c}).'
+      ],
+      uploadTitle: 'Загрузка работы (PDF)',
+      uploadRules: ['Один PDF-файл со всеми листами, не больше {mb} МБ.', 'Если загрузили не тот файл — загрузите заново, учитывается последний.'],
+      choose: 'Выбрать PDF-файл', upload: 'Загрузить', uploading: 'Загрузка… не закрывайте страницу',
+      uploaded: 'Файл загружен ✓', notPdf: 'Нужен файл в формате PDF', tooBig: 'Файл слишком большой (максимум {mb} МБ)',
+      upErr: 'Не удалось загрузить. Проверьте интернет и попробуйте ещё раз.', myFiles: 'Загруженные файлы:',
+      openTask: 'Открыть задание в новой вкладке ↗', taskMissing: 'Задание для вашего класса пока не найдено. Обратитесь к организатору.',
+      closed: 'Приём работ 2 тура закрыт.', waitT2: 'Задание откроется в {t}. Осталось {d}',
+      saving: 'Сохранение…', saved: 'Сохранено ✓', saveErr: 'Нет связи — ответы сохранятся, как только появится интернет',
+      confirmFinish: 'Завершить тест?\nБез ответа: {n}.\nПосле завершения изменить ответы будет нельзя.',
+      confirmFinishAll: 'Завершить тест?\nПосле завершения изменить ответы будет нельзя.',
+      yesFinish: 'Да, завершить', backToTest: 'Вернуться к тесту',
+      doneTitle: 'Тест завершён', doneText: 'Ваши ответы сохранены. Ожидайте начала 2 тура.',
+      timeOverTitle: 'Время вышло', timeOverText: 'Тест закрыт. Все ответы, которые вы успели отметить, сохранены.',
+      score: 'Результат: {c} из {t} ({p}%)',
+      leaveWarn: 'Вы покинули страницу теста. Это фиксируется!', noCopy: 'Копирование запрещено',
+      confirmChange: 'Выйти и зарегистрировать другого участника на этом компьютере?', yes: 'Да', no: 'Отмена',
+      errNet: 'Нет связи с сервером. Проверьте интернет и попробуйте снова.',
+      errNoTest: 'Тест для выбранного класса, предмета и языка не найден. Обратитесь к организатору.',
+      errNotStarted: 'Тест ещё не начался.', errFinished: 'Время 1 тура уже закончилось.',
+      errUnsaved: 'Не удалось отправить ответы. Не закрывайте страницу — пробуем ещё раз…',
+      fillAll: 'Заполните все поля', h: 'ч', m: 'мин', s: 'с'
+    },
+    kaz: {
+      change: 'Қатысушыны ауыстыру', t1title: '1-тур — Тестілеу', t2title: '2-тур — Жазбаша жұмыс',
+      start: 'Тестті бастау', resume: 'Тестті жалғастыру', goT2: '2-турға өту',
+      prev: '← Артқа', next: 'Келесі →', finish: 'Тестті аяқтау', toMain: 'Басты бетке',
+      left: 'Қалды', q: 'Сұрақ {n} / {t}', answered: 'Жасыл — жауап берілген',
+      startsIn: '{t}-де басталады ({d} кейін)', opensIn: '{t}-де ашылады ({d} кейін)',
+      openNow: 'Тест {t}-ге дейін ашық', t1closed: '1-тур уақыты аяқталды', t1done: 'Тест тапсырылды ✓',
+      t2openNow: 'Тапсырма {t}-ге дейін ашық, PDF {u}-ге дейін қабылданады', t2closedS: 'Жұмыс қабылдау жабылды',
+      t2uploadOnly: 'Тапсырма жабылды. PDF сканды {t}-ге дейін жүктеңіз',
+      t2ended: '2-тур уақыты аяқталды — тапсырма жабылды. Парақтарыңызды сканерлеп, PDF файлды төменге {t}-ге дейін жүктеңіз.',
+      upUntil: 'PDF {t}-ге дейін қабылданады',
+      rules1: [
+        'Тест {n} сұрақтан тұрады, әр сұрақтың бір ғана дұрыс жауабы бар.',
+        'Уақыты: {a}-ден {b}-ге дейін ({m} минут). Таймер экранның жоғарғы жағында көрсетіледі.',
+        'Әр қатысушыда сұрақтар мен жауап нұсқаларының реті әртүрлі.',
+        'Кез келген сұраққа қайта оралып, уақыт біткенше жауапты өзгертуге болады.',
+        'Жауаптар автоматты түрде сақталады. Уақыт біткенде тест өзі жабылады — үлгерген жауаптарыңыз есептеледі.',
+        'Бетті жаппаңыз, жаңартпаңыз және басқа беттерге ауыспаңыз — беттен шығу тіркеледі.'
+      ],
+      rules2: [
+        '{a}-де осы жерде 2-турдың тапсырмасы ашылады.',
+        'Тапсырмаларды А4 парағына орындаңыз. Әр параққа аты-жөніңізді, сыныбыңызды және мектебіңізді жазыңыз.',
+        '{b}-ге дейін барлық парақтарды БІР PDF файлға сканерлеп, осы бетке жүктеңіз (қабылдау {c}-ге дейін).'
+      ],
+      uploadTitle: 'Жұмысты жүктеу (PDF)',
+      uploadRules: ['Барлық парақтар бір PDF файлда, көлемі {mb} МБ-тан аспауы керек.', 'Қате файл жүктесеңіз — қайта жүктеңіз, соңғысы есептеледі.'],
+      choose: 'PDF файлды таңдау', upload: 'Жүктеу', uploading: 'Жүктелуде… бетті жаппаңыз',
+      uploaded: 'Файл жүктелді ✓', notPdf: 'Файл PDF форматында болуы керек', tooBig: 'Файл тым үлкен (ең көбі {mb} МБ)',
+      upErr: 'Жүктеу мүмкін болмады. Интернетті тексеріп, қайталап көріңіз.', myFiles: 'Жүктелген файлдар:',
+      openTask: 'Тапсырманы жаңа бетте ашу ↗', taskMissing: 'Сіздің сыныпқа тапсырма әлі табылмады. Ұйымдастырушыға хабарласыңыз.',
+      closed: '2-тур жұмыстарын қабылдау жабылды.', waitT2: 'Тапсырма {t}-де ашылады. Қалды: {d}',
+      saving: 'Сақталуда…', saved: 'Сақталды ✓', saveErr: 'Байланыс жоқ — интернет пайда болғанда жауаптар сақталады',
+      confirmFinish: 'Тестті аяқтайсыз ба?\nЖауапсыз: {n}.\nАяқтағаннан кейін жауаптарды өзгерту мүмкін емес.',
+      confirmFinishAll: 'Тестті аяқтайсыз ба?\nАяқтағаннан кейін жауаптарды өзгерту мүмкін емес.',
+      yesFinish: 'Иә, аяқтау', backToTest: 'Тестке оралу',
+      doneTitle: 'Тест аяқталды', doneText: 'Жауаптарыңыз сақталды. 2-турдың басталуын күтіңіз.',
+      timeOverTitle: 'Уақыт бітті', timeOverText: 'Тест жабылды. Үлгерген барлық жауаптарыңыз сақталды.',
+      score: 'Нәтиже: {t} сұрақтың {c} дұрыс ({p}%)',
+      leaveWarn: 'Сіз тест бетінен шықтыңыз. Бұл тіркеледі!', noCopy: 'Көшіруге тыйым салынған',
+      confirmChange: 'Шығып, осы компьютерде басқа қатысушыны тіркейсіз бе?', yes: 'Иә', no: 'Болдырмау',
+      errNet: 'Сервермен байланыс жоқ. Интернетті тексеріп, қайталап көріңіз.',
+      errNoTest: 'Таңдалған сынып, пән және тіл бойынша тест табылмады. Ұйымдастырушыға хабарласыңыз.',
+      errNotStarted: 'Тест әлі басталған жоқ.', errFinished: '1-тур уақыты аяқталып қалды.',
+      errUnsaved: 'Жауаптарды жіберу мүмкін болмады. Бетті жаппаңыз — қайталап жатырмыз…',
+      fillAll: 'Барлық өрістерді толтырыңыз', h: 'сағ', m: 'мин', s: 'с'
+    }
+  };
+
+  // ---------------------------------------------------------------- состояние
+  var S = load() || {};
+  var config = null;
+  var test = null;          // { questions: [...], byN: {} }
+  var cur = 0;              // индекс в порядке показа
+  var dirty = false, saving = false, saveTimer = null, tickTimer = null, finishing = false;
+
+  function load() { try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { return null; } }
+  function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { } }
+  function lang() { return (S.profile && S.profile.lang) || 'rus'; }
+  function t(key, vars) {
+    var s = (T[lang()] || T.rus)[key];
+    if (typeof s === 'string' && vars) s = s.replace(/\{(\w+)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ''; });
+    return s;
+  }
+  var $ = function (id) { return document.getElementById(id); };
+
+  function show(name) {
+    ['register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
+    $('timerBox').hidden = name !== 'test';
+    document.body.classList.toggle('in-test', name === 'test');
+    window.scrollTo(0, 0);
+  }
+  function loading(on) { $('loading').hidden = !on; }
+  function toast(msg, ms) {
+    var el = $('toast'); el.textContent = msg; el.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(function () { el.hidden = true; }, ms || 3000);
+  }
+  function confirmBox(text, yes, no) {
+    return new Promise(function (resolve) {
+      $('modalText').textContent = text; $('modalYes').textContent = yes; $('modalNo').textContent = no;
+      $('modal').hidden = false;
+      $('modalYes').onclick = function () { $('modal').hidden = true; resolve(true); };
+      $('modalNo').onclick = function () { $('modal').hidden = true; resolve(false); };
+    });
+  }
+  function applyTexts() {
+    document.querySelectorAll('[data-t]').forEach(function (el) {
+      var v = t(el.getAttribute('data-t')); if (typeof v === 'string') el.textContent = v;
+    });
+    $('brand').textContent = lang() === 'kaz' ? (CFG.TITLE_KZ || CFG.TITLE_RU) : CFG.TITLE_RU;
+    document.documentElement.lang = lang() === 'kaz' ? 'kk' : 'ru';
+  }
+  function hhmm(ms) {
+    var d = new Date(ms);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function dur(ms) {
+    ms = Math.max(0, ms); var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    if (h) return h + ' ' + t('h') + ' ' + m + ' ' + t('m');
+    if (m) return m + ' ' + t('m') + ' ' + (s % 60) + ' ' + t('s');
+    return (s % 60) + ' ' + t('s');
+  }
+  function clock(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function rnd(n) {
+    var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a); return a[0] % n;
+  }
+  function shuffle(arr) {
+    arr = arr.slice();
+    for (var i = arr.length - 1; i > 0; i--) { var j = rnd(i + 1); var x = arr[i]; arr[i] = arr[j]; arr[j] = x; }
+    return arr;
+  }
+
+  // ---------------------------------------------------------------- старт
+  async function init() {
+    $('demoBadge').hidden = !API.isDemo;
+    applyTexts();
+    loading(true);
+    try {
+      config = await API.call('config');
+    } catch (e) {
+      loading(false); show('register'); showRegError(T.rus.errNet + ' / ' + T.kaz.errNet); return;
+    }
+    loading(false);
+    fillDistricts();
+    if (!S.profile) { show('register'); return; }
+    if (S.attempt && !S.attempt.finished) { startTest(true); return; }
+    lobby();
+  }
+
+  // ---------------------------------------------------------------- регистрация
+  function fillDistricts() {
+    var list = (config && config.districts) || [];
+    $('districtList').innerHTML = list.map(function (d) { return '<option value="' + esc(d.district) + '">'; }).join('');
+    var f = $('regForm');
+    f.district.addEventListener('input', function () {
+      var d = list.filter(function (x) { return x.district === f.district.value; })[0];
+      $('schoolList').innerHTML = d ? d.schools.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') : '';
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function showRegError(msg) { var e = $('regError'); e.textContent = msg; e.hidden = !msg; }
+
+  $('regForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var f = ev.target;
+    var p = {
+      fio: f.fio.value.replace(/\s+/g, ' ').trim(), district: f.district.value.trim(), school: f.school.value.trim(),
+      cls: f.cls.value, subject: f.subject.value, lang: f.lang.value
+    };
+    if (!p.fio || !p.district || !p.school || !p.cls || !p.subject || !p.lang) {
+      showRegError(T.rus.fillAll + ' / ' + T.kaz.fillAll); return;
+    }
+    var avail = (config && config.available) || [];
+    if (avail.length && !avail.some(function (a) { return a.cls === p.cls && a.subject === p.subject && a.lang === p.lang; })) {
+      showRegError(T[p.lang].errNoTest); return;
+    }
+    showRegError('');
+    S = { profile: p }; persist();
+    applyTexts();
+    lobby();
+  });
+
+  // ---------------------------------------------------------------- главная
+  function lobby() {
+    applyTexts();
+    var p = S.profile, w = config.windows;
+    $('pName').textContent = p.fio;
+    $('pMeta').textContent = p.cls + (lang() === 'kaz' ? ' сынып' : ' класс') + ' · ' + SUBJ[p.subject] + ' · ' +
+      (p.lang === 'kaz' ? 'қазақ тілі' : 'русский язык') + ' · ' + p.school + ', ' + p.district;
+    $('t1time').textContent = hhmm(w.t1start) + '–' + hhmm(w.t1end);
+    $('t2time').textContent = hhmm(w.t2start) + '–' + hhmm(w.t2end);
+    $('t1rules').innerHTML = t('rules1').map(function (r) {
+      return '<li>' + esc(r.replace('{n}', 20).replace('{a}', hhmm(w.t1start)).replace('{b}', hhmm(w.t1end)).replace('{m}', config.minutes || 30)) + '</li>';
+    }).join('');
+    $('t2rules').innerHTML = t('rules2').map(function (r) {
+      return '<li>' + esc(r.replace('{a}', hhmm(w.t2start)).replace('{b}', hhmm(w.t2end)).replace('{c}', hhmm(w.t2upload))) + '</li>';
+    }).join('');
+    show('lobby');
+    lobbyTick();
+    clearInterval(tickTimer); tickTimer = setInterval(lobbyTick, 1000);
+  }
+
+  function lobbyTick() {
+    if ($('scr-lobby').hidden) return;
+    var w = config.windows, n = API.now(), a = S.attempt;
+    var b1 = $('btnStart'), s1 = $('t1status');
+    s1.className = 'hint';
+    if (a && a.finished) { b1.disabled = true; b1.textContent = t('start'); s1.textContent = t('t1done'); s1.className = 'hint ok'; }
+    else if (n < w.t1start) { b1.disabled = true; b1.textContent = t('start'); s1.textContent = t('startsIn', { t: hhmm(w.t1start), d: dur(w.t1start - n) }); }
+    else if (n < w.t1end || (a && n < a.deadline)) { b1.disabled = false; b1.textContent = a ? t('resume') : t('start'); s1.textContent = t('openNow', { t: hhmm(a ? a.deadline : w.t1end) }); }
+    else { b1.disabled = true; b1.textContent = t('start'); s1.textContent = t('t1closed'); }
+
+    var b2 = $('btnTour2'), s2 = $('t2status');
+    if (n < w.t2start) { b2.disabled = true; s2.textContent = t('opensIn', { t: hhmm(w.t2start), d: dur(w.t2start - n) }); }
+    else if (n <= w.t2end) { b2.disabled = false; s2.textContent = t('t2openNow', { t: hhmm(w.t2end), u: hhmm(w.t2upload) }); }
+    else if (n <= w.t2upload) { b2.disabled = false; s2.textContent = t('t2uploadOnly', { t: hhmm(w.t2upload) }); }
+    else { b2.disabled = true; s2.textContent = t('t2closedS'); }
+  }
+
+  $('btnChange').addEventListener('click', async function () {
+    if (S.attempt && !S.attempt.finished && API.now() < (S.attempt.deadline || 0)) {
+      // во время теста менять участника нельзя
+      toast(t('openNow', { t: hhmm(S.attempt.deadline) })); return;
+    }
+    if (await confirmBox(t('confirmChange'), t('yes'), t('no'))) {
+      S = {}; persist(); clearInterval(tickTimer);
+      $('regForm').reset(); applyTexts(); show('register');
+    }
+  });
+  $('btnStart').addEventListener('click', function () { startTest(false); });
+  $('btnTour2').addEventListener('click', tour2);
+  $('btnDoneBack').addEventListener('click', lobby);
+  $('btnT2Back').addEventListener('click', function () { clearInterval(tour2.timer); lobby(); });
+
+  // ---------------------------------------------------------------- 1 тур
+  async function startTest(resume) {
+    clearInterval(tickTimer);
+    loading(true);
+    var res;
+    try {
+      res = await API.call('start', { profile: S.profile, id: S.attempt && S.attempt.id });
+    } catch (e) {
+      loading(false); toast(t('errNet'), 5000); lobby(); return;
+    }
+    loading(false);
+    if (!res.ok) {
+      var msg = { not_started: 'errNotStarted', finished: 'errFinished', no_test: 'errNoTest' }[res.error] || 'errNet';
+      if (res.windows) config.windows = res.windows;
+      toast(t(msg), 5000); lobby(); return;
+    }
+    var a = S.attempt && S.attempt.id === res.id ? S.attempt : { id: res.id, answers: {}, leaves: 0 };
+    a.deadline = res.deadline;
+    if (res.finished) { a.finished = true; S.attempt = a; persist(); doneScreen(true); return; }
+    test = { questions: res.questions, byN: {} };
+    res.questions.forEach(function (q) { test.byN[q.n] = q; });
+    // свой порядок вопросов и вариантов для каждого участника (сохраняется при обновлении страницы)
+    if (!a.order || a.order.length !== res.questions.length || !a.order.every(function (n) { return test.byN[n]; })) {
+      a.order = shuffle(res.questions.map(function (q) { return q.n; }));
+      a.opt = {};
+      res.questions.forEach(function (q) {
+        var idx = q.options.map(function (_, i) { return i; });
+        a.opt[q.n] = q.fixedOrder ? idx : shuffle(idx);
+      });
+    }
+    // ответы с сервера (например, если ученик пересел за другой компьютер)
+    Object.keys(res.answers || {}).forEach(function (k) { if (a.answers[k] == null) a.answers[k] = res.answers[k]; });
+    a.cur = a.cur || 0;
+    S.attempt = a; persist();
+    cur = Math.min(a.cur, a.order.length - 1);
+    show('test');
+    buildNav();
+    renderQ();
+    tick();
+    clearInterval(tickTimer); tickTimer = setInterval(tick, 500);
+    clearInterval(saveTimer); saveTimer = setInterval(function () { if (dirty) save(false); }, 20000);
+    if (!resume) dirty = true, save(false);
+  }
+
+  function buildNav() {
+    var nav = $('qnav'); nav.innerHTML = '';
+    S.attempt.order.forEach(function (n, i) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = i + 1;
+      b.addEventListener('click', function () { go(i); });
+      nav.appendChild(b);
+    });
+    var lg = document.createElement('div'); lg.className = 'legend'; lg.textContent = t('answered');
+    nav.appendChild(lg);
+    updateNav();
+  }
+  function updateNav() {
+    var a = S.attempt;
+    Array.prototype.forEach.call($('qnav').querySelectorAll('button'), function (b, i) {
+      b.classList.toggle('answered', a.answers[a.order[i]] != null);
+      b.classList.toggle('current', i === cur);
+    });
+  }
+  function go(i) {
+    cur = Math.max(0, Math.min(S.attempt.order.length - 1, i));
+    S.attempt.cur = cur; persist();
+    renderQ();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function renderQ() {
+    var a = S.attempt, n = a.order[cur], q = test.byN[n];
+    $('qNum').textContent = t('q', { n: cur + 1, t: a.order.length });
+    $('qStem').innerHTML = q.stem;
+    var box = $('qOptions'); box.innerHTML = '';
+    a.opt[n].forEach(function (orig, pos) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt' + (a.answers[n] === orig ? ' selected' : '');
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', a.answers[n] === orig);
+      // если варианты нарисованы на картинке — показываем исходные буквы
+      b.innerHTML = '<span class="letter">' + LETTERS[pos] + '</span><span class="otext">' + (q.fixedOrder ? '' : q.options[orig]) + '</span>';
+      b.addEventListener('click', function () { choose(n, orig); });
+      box.appendChild(b);
+    });
+    $('btnPrev').disabled = cur === 0;
+    $('btnNext').disabled = cur === a.order.length - 1;
+    updateNav();
+  }
+  function choose(n, orig) {
+    var a = S.attempt;
+    a.answers[n] = orig; persist();
+    renderQ();
+    dirty = true;
+    setSaveState('saving');
+    clearTimeout(choose._t); choose._t = setTimeout(function () { save(false); }, 1500);
+  }
+  $('btnPrev').addEventListener('click', function () { go(cur - 1); });
+  $('btnNext').addEventListener('click', function () { go(cur + 1); });
+  $('btnFinish').addEventListener('click', async function () {
+    var a = S.attempt, empty = a.order.filter(function (n) { return a.answers[n] == null; }).length;
+    var ok = await confirmBox(empty ? t('confirmFinish', { n: empty }) : t('confirmFinishAll'), t('yesFinish'), t('backToTest'));
+    if (ok) finish(false);
+  });
+
+  function setSaveState(s) {
+    var el = $('saveState');
+    el.className = 'save-state' + (s === 'saved' ? ' ok' : s === 'err' ? ' err' : '');
+    el.textContent = s === 'saving' ? t('saving') : s === 'saved' ? t('saved') : s === 'err' ? t('saveErr') : '';
+  }
+
+  async function save(final) {
+    var a = S.attempt;
+    if (!a || (saving && !final)) return null;
+    saving = true; dirty = false;
+    setSaveState('saving');
+    try {
+      var res = await API.call('save', { id: a.id, answers: a.answers, final: !!final, leaves: a.leaves || 0, order: a.order.join(',') }, { tries: final ? 6 : 3 });
+      saving = false;
+      if (res.ok) { setSaveState('saved'); return res; }
+      if (res.error === 'time_over') { finish(true); return res; }
+      dirty = true; setSaveState('err'); return res;
+    } catch (e) {
+      saving = false; dirty = true; setSaveState('err'); return null;
+    }
+  }
+
+  async function finish(timeOver) {
+    if (finishing) return; finishing = true;
+    clearInterval(tickTimer); clearInterval(saveTimer);
+    loading(true);
+    var res = null;
+    for (var i = 0; i < 8 && !res; i++) {
+      res = await save(true);
+      if (!res) { toast(t('errUnsaved'), 4000); await new Promise(function (r) { setTimeout(r, 4000); }); }
+    }
+    loading(false);
+    finishing = false;
+    S.attempt.finished = true; S.attempt.score = res && res.score; persist();
+    doneScreen(timeOver);
+  }
+
+  function doneScreen(timeOver) {
+    clearInterval(tickTimer); clearInterval(saveTimer);
+    applyTexts();
+    $('doneTitle').textContent = timeOver ? t('timeOverTitle') : t('doneTitle');
+    $('doneText').textContent = timeOver ? t('timeOverText') : t('doneText');
+    var sc = S.attempt && S.attempt.score;
+    $('doneScore').hidden = !sc;
+    if (sc) $('doneScore').textContent = t('score', { c: sc.correct, t: sc.total, p: sc.percent });
+    show('done');
+  }
+
+  function tick() {
+    var a = S.attempt; if (!a || a.finished) return;
+    var left = a.deadline - API.now();
+    $('timerLabel').textContent = t('left');
+    $('timer').textContent = clock(left);
+    $('timerBox').className = 'timer' + (left < 60000 ? ' crit' : left < 5 * 60000 ? ' warn' : '');
+    if (left <= 0) finish(true);
+  }
+
+  // ---------------------------------------------------------------- защита от копирования
+  function inTest() { return !$('scr-test').hidden; }
+  ['copy', 'cut', 'paste', 'contextmenu', 'selectstart', 'dragstart'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (!inTest()) return;
+      e.preventDefault();
+      if (ev === 'copy' || ev === 'cut' || ev === 'contextmenu') toast(t('noCopy'), 1500);
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!inTest()) return;
+    var k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 'p', 's', 'u', 'v'].indexOf(k) >= 0 ||
+        k === 'f12' || k === 'printscreen' || ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].indexOf(k) >= 0)) {
+      e.preventDefault(); toast(t('noCopy'), 1500);
+      if (k === 'printscreen' && navigator.clipboard) { try { navigator.clipboard.writeText(''); } catch (x) { } }
+    }
+  });
+  document.addEventListener('keyup', function (e) {
+    if (inTest() && (e.key || '').toLowerCase() === 'printscreen' && navigator.clipboard) {
+      try { navigator.clipboard.writeText(''); } catch (x) { }
+    }
+  });
+  // уходы со страницы
+  document.addEventListener('visibilitychange', function () {
+    if (!inTest() || !S.attempt) return;
+    if (document.hidden) {
+      S.attempt.leaves = (S.attempt.leaves || 0) + 1; persist(); dirty = true;
+    } else {
+      toast(t('leaveWarn'), 4000);
+      tick();
+    }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (inTest() && dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+  window.addEventListener('online', function () { if (inTest() && dirty) save(false); });
+
+  // ---------------------------------------------------------------- 2 тур
+  async function tour2() {
+    clearInterval(tickTimer);
+    applyTexts();
+    show('tour2');
+    $('uploadRules').innerHTML = t('uploadRules').map(function (r) { return '<li>' + esc(r.replace('{mb}', CFG.MAX_PDF_MB || 20)) + '</li>'; }).join('');
+    await tour2Refresh();
+  }
+  async function tour2Refresh() {
+    loading(true);
+    var res;
+    try { res = await API.call('tour2', { profile: S.profile }); }
+    catch (e) { loading(false); toast(t('errNet'), 5000); return; }
+    loading(false);
+    if (!res.ok) { toast(t('errNet'), 5000); return; }
+    config.windows = res.windows || config.windows;
+    var w = config.windows;
+    // если часы сервера чуть отстали — всё равно закрываем задание по нашему таймеру
+    if (res.state === 'open' && API.now() > w.t2end) res.state = 'upload';
+    $('t2wait').hidden = res.state !== 'wait';
+    $('t2open').hidden = res.state !== 'open';
+    $('t2ended').hidden = res.state !== 'upload';
+    $('t2ended').textContent = t('t2ended', { t: hhmm(w.t2upload) });
+    $('t2closed').hidden = res.state !== 'closed';
+    $('uploadCard').hidden = res.state !== 'open' && res.state !== 'upload';
+    $('upDeadline').textContent = t('upUntil', { t: hhmm(w.t2upload) });
+    if (res.state !== 'open') {
+      // задание убираем со страницы полностью
+      $('taskFrame').removeAttribute('src'); $('taskFrame').src = 'about:blank';
+      $('taskOpen').removeAttribute('href'); $('taskName').textContent = '';
+    }
+    clearInterval(tour2.timer);
+    if (res.state === 'wait') {
+      var upd = function () {
+        var left = w.t2start - API.now();
+        $('t2countdown').textContent = t('waitT2', { t: hhmm(w.t2start), d: dur(left) });
+        if (left <= 0) { clearInterval(tour2.timer); tour2Refresh(); }
+      };
+      upd(); tour2.timer = setInterval(upd, 1000);
+    }
+    if (res.state === 'open') {
+      $('taskMissing').hidden = !res.taskMissing;
+      $('taskFrame').hidden = !!res.taskMissing;
+      if (res.taskUrl && $('taskFrame').getAttribute('src') !== res.taskUrl) $('taskFrame').src = res.taskUrl;
+      $('taskOpen').hidden = !res.taskOpenUrl;
+      if (res.taskOpenUrl) $('taskOpen').href = res.taskOpenUrl;
+      $('taskName').textContent = res.taskName || '';
+    }
+    if (res.state === 'open' || res.state === 'upload') {
+      // в конце тура закрыть задание, в конце приёма — закрыть загрузку
+      var stage = res.state;
+      tour2.timer = setInterval(function () {
+        var n = API.now();
+        if (stage === 'open' && n > w.t2end) {
+          // закрываем задание сразу, даже если нет интернета
+          clearInterval(tour2.timer);
+          $('t2open').hidden = true; $('taskFrame').src = 'about:blank'; $('taskOpen').removeAttribute('href');
+          $('t2ended').textContent = t('t2ended', { t: hhmm(w.t2upload) }); $('t2ended').hidden = false;
+          tour2Refresh();
+        } else if (n > w.t2upload + 30000) { clearInterval(tour2.timer); tour2Refresh(); }
+      }, 1000);
+    }
+    showUploads(res.uploads);
+  }
+  function showUploads(list) {
+    list = list || [];
+    $('upList').innerHTML = list.length ? '<li style="list-style:none;margin-left:-20px;color:inherit">' + esc(t('myFiles')) + '</li>' +
+      list.map(function (u) { return '<li>' + hhmm(u.time) + ' — ' + esc(u.name) + '</li>'; }).join('') : '';
+  }
+  $('pdfInput').addEventListener('change', function () {
+    var f = this.files[0], msg = $('upMsg');
+    msg.className = ''; msg.textContent = '';
+    $('btnUpload').disabled = true; $('pdfName').textContent = f ? f.name + ' (' + (f.size / 1048576).toFixed(1) + ' МБ)' : '';
+    if (!f) return;
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { msg.className = 'error'; msg.textContent = t('notPdf'); return; }
+    if (f.size > (CFG.MAX_PDF_MB || 20) * 1048576) { msg.className = 'error'; msg.textContent = t('tooBig', { mb: CFG.MAX_PDF_MB || 20 }); return; }
+    $('btnUpload').disabled = false;
+  });
+  $('btnUpload').addEventListener('click', async function () {
+    var f = $('pdfInput').files[0]; if (!f) return;
+    var msg = $('upMsg'), btn = this;
+    btn.disabled = true; $('upProgress').hidden = false; msg.className = ''; msg.textContent = t('uploading');
+    try {
+      var b64 = await new Promise(function (resolve, reject) {
+        var r = new FileReader();
+        r.onload = function () { resolve(String(r.result).split(',')[1]); };
+        r.onerror = reject; r.readAsDataURL(f);
+      });
+      var head = atob(b64.slice(0, 8)).slice(0, 5);
+      if (head !== '%PDF-') throw { code: 'not_pdf' };
+      var res = await API.call('upload', { profile: S.profile, id: S.attempt && S.attempt.id, filename: f.name, data: b64 }, { tries: 3 });
+      if (!res.ok) throw { code: res.error };
+      msg.className = 'hint ok'; msg.textContent = t('uploaded');
+      $('pdfInput').value = ''; $('pdfName').textContent = '';
+      showUploads(res.uploads);
+    } catch (e) {
+      msg.className = 'error';
+      msg.textContent = e && e.code === 'not_pdf' ? t('notPdf') : e && e.code === 'too_big' ? t('tooBig', { mb: CFG.MAX_PDF_MB || 20 }) :
+        e && e.code === 'closed' ? t('closed') : t('upErr');
+      btn.disabled = false;
+    } finally {
+      $('upProgress').hidden = true;
+    }
+  });
+
+  init();
+})();
