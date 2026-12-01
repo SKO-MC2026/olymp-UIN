@@ -125,7 +125,8 @@ function checkFiles() {
     Logger.log('Задание 2 тура ' + g.getName() + ' → ' + (p ? p.cls + ' ' + p.subject + ' ' + p.lang : 'НЕ РАСПОЗНАНО (имя файла)'));
   }
   CacheService.getScriptCache().removeAll(['people', 'available']);
-  var ppl = people_();
+  var ppl = people_(), psh = peopleSheet_();
+  Logger.log('Лист со списком: ' + (psh ? '«' + psh.getName() + '»' : 'НЕ НАЙДЕН — создайте лист «Участники», в A1 напишите «ФИО»'));
   Logger.log('Участников в списке: ' + ppl.length +
     (ppl.length ? ' (например: ' + ppl[0].fio + ', ' + ppl[0].school + ', ' + ppl[0].cls + ' класс)' : ''));
 }
@@ -258,6 +259,8 @@ function apiTour2_(req) {
   var w = windows_(), now = Date.now();
   var res = { ok: true, windows: w, uploads: myUploads_(p) };
   if (now < w.t2start) { res.state = 'wait'; return res; }
+  // пока ученик не завершил 1 тур (и 1 тур ещё идёт) — 2 тур закрыт
+  if (!tour1Done_(p, w, now)) { res.state = 'tour1'; return res; }
   // open — задание видно и можно загружать; upload — задание закрыто, только загрузка PDF; closed — всё закрыто
   res.state = now <= w.t2end ? 'open' : now <= w.t2upload ? 'upload' : 'closed';
   if (res.state !== 'open') { closeTaskSharing_(); return res; }
@@ -265,12 +268,21 @@ function apiTour2_(req) {
   if (f) {
     try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
     res.taskUrl = 'https://drive.google.com/file/d/' + f.getId() + '/preview';
-    res.taskOpenUrl = 'https://drive.google.com/file/d/' + f.getId() + '/view';
     res.taskName = f.getName();
   } else {
     res.taskMissing = true;
   }
   return res;
+}
+
+/** 1 тур для ученика закончен: сдал тест, вышло его время или закончилось время 1 тура у всех. */
+function tour1Done_(p, w, now) {
+  if (now > w.t1end + 60000) return true;
+  var sh = sheet_(SH_RESULTS);
+  var row = findRow_(sh, COL['Ключ'], personKey_(p));
+  if (!row) return false;
+  var rec = readRow_(sh, row);
+  return rec.status === 'завершён' || now > rec.deadline + 60000;
 }
 
 /** После окончания 2-го тура закрываем доступ по ссылке к заданиям (владелец доступ сохраняет). */
@@ -297,6 +309,7 @@ function apiUpload_(req) {
   var w = windows_(), now = Date.now();
   if (now < w.t2start) return { ok: false, error: 'not_started' };
   if (now > w.t2upload + 60000) return { ok: false, error: 'closed' };
+  if (!tour1Done_(p, w, now)) return { ok: false, error: 'tour1' };
   var b64 = String(req.data || '');
   if (!b64) return { ok: false, error: 'empty' };
   var bytes = Utilities.base64Decode(b64);
@@ -547,7 +560,7 @@ function people_() {
   var cache = CacheService.getScriptCache();
   var c = cache.get('people');
   if (c) return JSON.parse(c);
-  var sh = sheet_(SH_PEOPLE), out = [];
+  var sh = peopleSheet_(), out = [];
   if (sh && sh.getLastRow() > 1) {
     sh.getRange(2, 1, sh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) {
       var fio = String(r[0]).replace(/\s+/g, ' ').trim();
@@ -561,20 +574,33 @@ function people_() {
       });
     });
   }
-  try { cache.put('people', JSON.stringify(out), 300); } catch (e) { }
+  // пустой список не запоминаем — чтобы вставленные строки сразу начали работать
+  if (out.length) { try { cache.put('people', JSON.stringify(out), 300); } catch (e) { } }
   return out;
+}
+
+/** Лист со списком: «Участники» (без учёта пробелов/регистра) или любой лист, где в A1 написано «ФИО». */
+function peopleSheet_() {
+  var sheets = SpreadsheetApp.getActiveSpreadsheet().getSheets(), byHeader = null;
+  for (var i = 0; i < sheets.length; i++) {
+    var name = sheets[i].getName().trim().toLowerCase();
+    if (name === SH_PEOPLE.toLowerCase()) return sheets[i];
+    if (!byHeader && sheets[i].getLastRow() > 1 && [SH_RESULTS, SH_TOUR2].indexOf(sheets[i].getName()) < 0 &&
+        /^ф\.?\s*и\.?\s*о?/i.test(String(sheets[i].getRange(1, 1).getDisplayValue()).trim())) byHeader = sheets[i];
+  }
+  return byHeader;
 }
 
 /** Поиск участника по части ФИО (с первой буквы), до 15 совпадений. */
 function apiFind_(req) {
   var q = normName_(req.q).slice(0, 60);
-  if (q.replace(/ /g, '').length < 1) return { ok: true, items: [] };
+  if (q.replace(/ /g, '').length < 1) return { ok: true, items: [], total: people_().length };
   var words = q.split(' ');
   var items = people_().filter(function (p) {
     var n = ' ' + normName_(p.fio);
     return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
   }).slice(0, 15);
-  return { ok: true, items: items };
+  return { ok: true, items: items, total: people_().length };
 }
 
 function rootFolder_() {

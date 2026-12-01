@@ -113,9 +113,7 @@
         <div class="qfoot">
           <button class="btn" id="btnPrev" data-t="prev"></button>
           <button class="btn primary" id="btnNext" data-t="next"></button>
-        </div>
-        <div class="finish-row">
-          <button class="btn danger" id="btnFinish" data-t="finish"></button>
+          <button class="btn finish" id="btnFinish" data-t="finish" hidden></button>
         </div>
       </article>
     </section>
@@ -142,11 +140,15 @@
         <div id="t2open" hidden>
           <div class="task-bar">
             <b id="taskName"></b>
-            <a id="taskOpen" target="_blank" rel="noopener" data-t="openTask"></a>
           </div>
-          <iframe id="taskFrame" class="task-frame" title="Задание"></iframe>
+          <div class="frame-wrap">
+            <iframe id="taskFrame" class="task-frame" title="Задание"></iframe>
+            <!-- закрывает кнопку «открыть в новом окне» в просмотрщике Google Диска -->
+            <div class="frame-shield" aria-hidden="true"></div>
+          </div>
           <p id="taskMissing" class="error" hidden data-t="taskMissing"></p>
         </div>
+        <p id="t2locked" class="t2-ended" hidden data-t="t2locked"></p>
         <p id="t2ended" class="t2-ended" hidden></p>
         <p id="t2closed" class="error" hidden data-t="closed"></p>
       </div>

@@ -114,8 +114,11 @@
         case 'tour2': {
           var mine = d.uploads.filter(function (u) { return u.key === Demo.pkey(req.profile); });
           var st2 = t < w.t2start ? 'wait' : t <= w.t2end ? 'open' : t <= w.t2upload ? 'upload' : 'closed';
+          var r1 = d.results[this.pkey(req.profile)];
+          var done1 = t > w.t1end + 60000 || (r1 && (r1.status === 'завершён' || t > r1.deadline + 60000));
+          if (st2 !== 'wait' && !done1) st2 = 'tour1';
           res = { ok: true, windows: w, state: st2, uploads: mine };
-          if (st2 === 'open') { res.taskUrl = 'demo-task.html'; res.taskOpenUrl = 'demo-task.html'; res.taskName = 'Демо-задание.pdf'; }
+          if (st2 === 'open') { res.taskUrl = 'demo-task.html'; res.taskName = 'Демо-задание.pdf'; }
           break;
         }
         case 'upload': {

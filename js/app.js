@@ -20,6 +20,11 @@
       t2uploadOnly: 'Задание закрыто. Загрузите скан PDF до {t}',
       t2ended: 'Время 2 тура закончилось — задание закрыто. Отсканируйте свои листы и загрузите PDF ниже до {t}.',
       upUntil: 'Приём PDF до {t}',
+      t2locked: '2 тур откроется после завершения 1 тура. Сначала завершите тест.',
+      t2lockedS: 'Откроется после завершения 1 тура', t2ready: 'Можно переходить ко 2 туру',
+      t2left: 'До конца 2 тура', upLeft: 'Приём PDF',
+      warnTitle: '⏰ Внимание!', warn: 'До конца осталось {m} мин.', warnT2: 'До конца 2 тура осталось {m} мин. Заканчивайте работу и готовьте листы к сканированию.',
+      okBtn: 'Понятно',
       rules1: [
         'Тест состоит из {n} вопросов, у каждого один правильный ответ.',
         'Время: с {a} до {b} ({m} минут). Таймер показан вверху экрана.',
@@ -66,6 +71,11 @@
       t2uploadOnly: 'Тапсырма жабылды. PDF сканды {t}-ге дейін жүктеңіз',
       t2ended: '2-тур уақыты аяқталды — тапсырма жабылды. Парақтарыңызды сканерлеп, PDF файлды төменге {t}-ге дейін жүктеңіз.',
       upUntil: 'PDF {t}-ге дейін қабылданады',
+      t2locked: '2-тур 1-тур аяқталғаннан кейін ашылады. Алдымен тестті аяқтаңыз.',
+      t2lockedS: '1-тур аяқталғаннан кейін ашылады', t2ready: '2-турға өтуге болады',
+      t2left: '2-тур аяқталуына', upLeft: 'PDF қабылдау',
+      warnTitle: '⏰ Назар аударыңыз!', warn: 'Аяқталуына {m} минут қалды.', warnT2: '2-тур аяқталуына {m} минут қалды. Жұмысты аяқтап, парақтарды сканерлеуге дайындаңыз.',
+      okBtn: 'Түсінікті',
       rules1: [
         'Тест {n} сұрақтан тұрады, әр сұрақтың бір ғана дұрыс жауабы бар.',
         'Уақыты: {a}-ден {b}-ге дейін ({m} минут). Таймер экранның жоғарғы жағында көрсетіледі.',
@@ -123,6 +133,7 @@
   function show(name) {
     ['register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
     $('timerBox').hidden = name !== 'test';
+    if (name !== 'tour2') clearInterval(tour2.timer);
     document.body.classList.toggle('in-test', name === 'test');
     window.scrollTo(0, 0);
   }
@@ -134,11 +145,50 @@
   function confirmBox(text, yes, no) {
     return new Promise(function (resolve) {
       $('modalText').textContent = text; $('modalYes').textContent = yes; $('modalNo').textContent = no;
+      $('modalNo').hidden = false; $('modal').querySelector('.modal-box').classList.remove('alert-box');
       $('modal').hidden = false;
       $('modalYes').onclick = function () { $('modal').hidden = true; resolve(true); };
       $('modalNo').onclick = function () { $('modal').hidden = true; resolve(false); };
     });
   }
+  function alertBox(text) {
+    $('modalText').textContent = text; $('modalYes').textContent = t('okBtn');
+    $('modalNo').hidden = true; $('modal').querySelector('.modal-box').classList.add('alert-box');
+    $('modal').hidden = false;
+    $('modalYes').onclick = function () {
+      $('modal').hidden = true; $('modalNo').hidden = false;
+      $('modal').querySelector('.modal-box').classList.remove('alert-box');
+    };
+  }
+  // звук: браузер разрешает его только после клика пользователя — готовим заранее
+  var audioCtx = null;
+  function unlockAudio() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) { }
+  }
+  document.addEventListener('click', unlockAudio, true);
+  document.addEventListener('keydown', unlockAudio, true);
+  function beep() {
+    unlockAudio(); if (!audioCtx) return;
+    var t0 = audioCtx.currentTime;
+    [0, 0.45, 0.9].forEach(function (d) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.5, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.35);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + d); o.stop(t0 + d + 0.4);
+    });
+  }
+  function warnTime(key, ms) { // ms — сколько осталось
+    beep();
+    alertBox(t('warnTitle') + '\n' + t(key, { m: Math.max(1, Math.ceil(ms / 60000)) }));
+  }
+  var WARN_MS = 10 * 60000;
+
   function applyTexts() {
     document.querySelectorAll('[data-t]').forEach(function (el) {
       var v = t(el.getAttribute('data-t')); if (typeof v === 'string') el.textContent = v;
@@ -159,6 +209,11 @@
   function clock(ms) {
     var s = Math.max(0, Math.ceil(ms / 1000));
     return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function clockLong(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600);
+    return (h ? h + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : String(Math.floor(s / 60)).padStart(2, '0')) +
+      ':' + String(s % 60).padStart(2, '0');
   }
   function rnd(n) {
     var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a); return a[0] % n;
@@ -330,7 +385,11 @@
     else { b1.disabled = true; b1.textContent = t('start'); s1.textContent = t('t1closed'); }
 
     var b2 = $('btnTour2'), s2 = $('t2status');
-    if (n < w.t2start) { b2.disabled = true; s2.textContent = t('opensIn', { t: hhmm(w.t2start), d: dur(w.t2start - n) }); }
+    // 2 тур доступен только после завершения 1 тура (сдал тест, вышло его время или 1 тур закончился у всех)
+    var done1 = (a && a.finished) || (a && a.deadline && n > a.deadline + 60000) || n > w.t1end + 60000;
+    s2.className = 'hint';
+    if (!done1 && n <= w.t2upload) { b2.disabled = true; s2.textContent = t('t2lockedS'); }
+    else if (n < w.t2start) { b2.disabled = false; s2.className = 'hint ok'; s2.textContent = t('t2ready') + ' · ' + t('opensIn', { t: hhmm(w.t2start), d: dur(w.t2start - n) }); }
     else if (n <= w.t2end) { b2.disabled = false; s2.textContent = t('t2openNow', { t: hhmm(w.t2end), u: hhmm(w.t2upload) }); }
     else if (n <= w.t2upload) { b2.disabled = false; s2.textContent = t('t2uploadOnly', { t: hhmm(w.t2upload) }); }
     else { b2.disabled = true; s2.textContent = t('t2closedS'); }
@@ -435,7 +494,8 @@
       box.appendChild(b);
     });
     $('btnPrev').disabled = cur === 0;
-    $('btnNext').disabled = cur === a.order.length - 1;
+    var last = cur === a.order.length - 1;
+    $('btnNext').hidden = last; $('btnFinish').hidden = !last;
     updateNav();
   }
   function choose(n, orig) {
@@ -507,8 +567,9 @@
     var left = a.deadline - API.now();
     $('timerLabel').textContent = t('left');
     $('timer').textContent = clock(left);
-    $('timerBox').className = 'timer' + (left < 60000 ? ' crit' : left < 5 * 60000 ? ' warn' : '');
-    if (left <= 0) finish(true);
+    $('timerBox').className = 'timer' + (left < 60000 ? ' crit' : left <= WARN_MS ? ' warn' : '');
+    if (left <= 0) { finish(true); return; }
+    if (!a.warned && left <= WARN_MS) { a.warned = true; persist(); warnTime('warn', left); }
   }
 
   // ---------------------------------------------------------------- защита от копирования
@@ -568,6 +629,7 @@
     var w = config.windows;
     // если часы сервера чуть отстали — всё равно закрываем задание по нашему таймеру
     if (res.state === 'open' && API.now() > w.t2end) res.state = 'upload';
+    $('t2locked').hidden = res.state !== 'tour1';
     $('t2wait').hidden = res.state !== 'wait';
     $('t2open').hidden = res.state !== 'open';
     $('t2ended').hidden = res.state !== 'upload';
@@ -578,9 +640,10 @@
     if (res.state !== 'open') {
       // задание убираем со страницы полностью
       $('taskFrame').removeAttribute('src'); $('taskFrame').src = 'about:blank';
-      $('taskOpen').removeAttribute('href'); $('taskName').textContent = '';
+      $('taskName').textContent = '';
     }
     clearInterval(tour2.timer);
+    $('timerBox').hidden = true;
     if (res.state === 'wait') {
       var upd = function () {
         var left = w.t2start - API.now();
@@ -593,23 +656,30 @@
       $('taskMissing').hidden = !res.taskMissing;
       $('taskFrame').hidden = !!res.taskMissing;
       if (res.taskUrl && $('taskFrame').getAttribute('src') !== res.taskUrl) $('taskFrame').src = res.taskUrl;
-      $('taskOpen').hidden = !res.taskOpenUrl;
-      if (res.taskOpenUrl) $('taskOpen').href = res.taskOpenUrl;
       $('taskName').textContent = res.taskName || '';
     }
     if (res.state === 'open' || res.state === 'upload') {
       // в конце тура закрыть задание, в конце приёма — закрыть загрузку
       var stage = res.state;
-      tour2.timer = setInterval(function () {
+      var t2tick = function () {
         var n = API.now();
+        // таймер вверху: до конца 2 тура, потом — до конца приёма PDF
+        var end = stage === 'open' ? w.t2end : w.t2upload, left = end - n;
+        $('timerLabel').textContent = stage === 'open' ? t('t2left') : t('upLeft');
+        $('timer').textContent = clockLong(left);
+        $('timerBox').className = 'timer' + (left < 60000 ? ' crit' : left <= WARN_MS ? ' warn' : '');
+        $('timerBox').hidden = false;
+        var wk = 'w2|' + w.t2end;
+        if (stage === 'open' && left > 0 && left <= WARN_MS && S.t2warned !== wk) { S.t2warned = wk; persist(); warnTime('warnT2', left); }
         if (stage === 'open' && n > w.t2end) {
           // закрываем задание сразу, даже если нет интернета
           clearInterval(tour2.timer);
-          $('t2open').hidden = true; $('taskFrame').src = 'about:blank'; $('taskOpen').removeAttribute('href');
+          $('t2open').hidden = true; $('taskFrame').src = 'about:blank';
           $('t2ended').textContent = t('t2ended', { t: hhmm(w.t2upload) }); $('t2ended').hidden = false;
           tour2Refresh();
         } else if (n > w.t2upload + 30000) { clearInterval(tour2.timer); tour2Refresh(); }
-      }, 1000);
+      };
+      t2tick(); tour2.timer = setInterval(t2tick, 1000);
     }
     showUploads(res.uploads);
   }
