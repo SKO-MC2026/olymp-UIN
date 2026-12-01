@@ -72,6 +72,21 @@
               return a;
             }, []) };
           break;
+        case 'find': {
+          var people = [
+            { fio: 'Ахметова Айгерим Сериковна', district: 'Демо-район', school: 'Школа №1', cls: '8', subject: '', lang: 'kaz' },
+            { fio: 'Иванов Иван Петрович', district: 'Демо-район', school: 'Школа №2', cls: '9', subject: 'physics', lang: 'rus' },
+            { fio: 'Иванова Мария Сергеевна', district: 'Другой район', school: 'Гимназия №5', cls: '7', subject: '', lang: '' },
+            { fio: 'Сериков Нурлан Ержанович', district: 'Демо-район', school: 'Школа №1', cls: '9', subject: 'math', lang: 'kaz' }
+          ];
+          var nq = String(req.q || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+          var ws = nq.split(' ');
+          res = { ok: true, items: nq.replace(/ /g, '').length < 3 ? [] : people.filter(function (p) {
+            var n = ' ' + p.fio.toLowerCase().replace(/ё/g, 'е');
+            return ws.every(function (w) { return n.indexOf(' ' + w) >= 0; });
+          }) };
+          break;
+        }
         case 'start': {
           var k = this.pkey(req.profile), r = d.results[k];
           if (!r) {

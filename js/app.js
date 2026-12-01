@@ -195,6 +195,86 @@
       $('schoolList').innerHTML = d ? d.schools.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') : '';
     });
   }
+  // поиск по ФИО в списке участников → автозаполнение (поля можно исправить вручную)
+  (function fioSearch() {
+    var f = $('regForm'), inp = f.fio, list = $('fioList'), hint = $('fioHint');
+    var items = [], active = -1, timer = null, seq = 0, cache = {};
+    function norm(s) { return String(s).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
+    function close() { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; }
+    function render(q) {
+      if (!items.length) {
+        list.innerHTML = '<li class="s-none">Нет в списке — заполните поля вручную<br>Тізімде жоқ — өрістерді өзіңіз толтырыңыз</li>';
+      } else {
+        list.innerHTML = items.map(function (p, i) {
+          var meta = [p.school, p.district, p.cls ? p.cls + ' кл.' : '', p.subject ? SUBJ[p.subject] : '',
+            p.lang ? (p.lang === 'kaz' ? 'каз' : 'рус') : ''].filter(Boolean).join(' · ');
+          return '<li role="option" data-i="' + i + '"' + (i === active ? ' class="active"' : '') + '>' +
+            '<div class="s-name">' + esc(p.fio) + '</div><div class="s-meta">' + esc(meta) + '</div></li>';
+        }).join('');
+      }
+      list.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    }
+    function setField(el, v) {
+      el.value = v || ''; el.classList.toggle('autofilled', !!v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function pick(i) {
+      var p = items[i]; if (!p) return;
+      inp.value = p.fio;
+      setField(f.district, p.district); setField(f.school, p.school); setField(f.cls, p.cls);
+      setField(f.subject, p.subject); setField(f.lang, p.lang);
+      close();
+      hint.textContent = 'Данные заполнены из списка. Проверьте; если что-то неверно — исправьте. / ' +
+        'Деректер тізімнен толтырылды. Тексеріңіз; қате болса — түзетіңіз.';
+      hint.hidden = false;
+      var next = [f.cls, f.subject, f.lang].filter(function (el) { return !el.value; })[0];
+      if (next) next.focus();
+    }
+    async function search(q) {
+      var my = ++seq, key = norm(q);
+      var res = cache[key];
+      if (!res) {
+        try { res = await API.call('find', { q: q }, { tries: 2 }); } catch (e) { return; }
+        if (!res || !res.ok) return;
+        cache[key] = res;
+      }
+      if (my !== seq || norm(inp.value) !== key) return;
+      items = res.items || []; active = items.length ? 0 : -1;
+      render(q);
+    }
+    inp.addEventListener('input', function () {
+      hint.hidden = true;
+      clearTimeout(timer);
+      var q = inp.value;
+      if (norm(q).replace(/ /g, '').length < 3) { seq++; close(); return; }
+      timer = setTimeout(function () { search(q); }, 300);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (list.hidden || !items.length)) {
+        // Enter в поле ФИО не отправляет форму — сначала показываем список
+        e.preventDefault(); clearTimeout(timer);
+        if (norm(inp.value).replace(/ /g, '').length >= 3) search(inp.value);
+        return;
+      }
+      if (list.hidden || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        render(inp.value);
+      } else if (e.key === 'Enter') { e.preventDefault(); pick(active < 0 ? 0 : active); }
+      else if (e.key === 'Escape') close();
+    });
+    list.addEventListener('mousedown', function (e) {
+      e.preventDefault(); // не терять фокус до выбора
+      var li = e.target.closest('li[data-i]'); if (li) pick(Number(li.getAttribute('data-i')));
+    });
+    inp.addEventListener('blur', function () { setTimeout(close, 150); });
+    ['district', 'school', 'cls', 'subject', 'lang'].forEach(function (n) {
+      f[n].addEventListener('change', function () { f[n].classList.remove('autofilled'); });
+      f[n].addEventListener('keydown', function () { f[n].classList.remove('autofilled'); });
+    });
+  })();
+
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function showRegError(msg) { var e = $('regError'); e.textContent = msg; e.hidden = !msg; }
 

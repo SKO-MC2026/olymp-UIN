@@ -67,6 +67,19 @@ input, select {
   border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--text);
 }
 input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.fio-wrap { position: relative; }
+.suggest {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 30; margin: 4px 0 0; padding: 4px;
+  list-style: none; background: #fff; border: 1.5px solid var(--primary); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(16,24,40,.14); max-height: 340px; overflow-y: auto; font-weight: 400;
+}
+.suggest li { padding: 8px 12px; border-radius: 8px; cursor: pointer; line-height: 1.35; }
+.suggest li.active, .suggest li:hover { background: var(--primary-soft); }
+.suggest .s-name { font-weight: 600; }
+.suggest .s-meta { font-size: 14px; color: var(--muted); }
+.suggest .s-none { color: var(--muted); cursor: default; background: none !important; font-size: 14.5px; }
+.fio-hint { margin: -6px 0 14px; padding: 8px 12px; border-radius: 8px; background: var(--ok-soft); color: var(--ok); font-size: 14.5px; font-weight: 600; }
+input.autofilled, select.autofilled { background: #f3fbf6; border-color: #9fd6b4; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 
 .btn {

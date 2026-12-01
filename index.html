@@ -21,9 +21,12 @@
     <section id="scr-register" class="screen card narrow" hidden>
       <h1>Регистрация участника <span class="sub">Қатысушыны тіркеу</span></h1>
       <form id="regForm" autocomplete="off" novalidate>
-        <label>ФИО <span class="kz">/ Аты-жөні</span>
-          <input name="fio" required maxlength="120" placeholder="Фамилия Имя Отчество">
+        <label class="fio-wrap">ФИО <span class="kz">/ Аты-жөні</span>
+          <input name="fio" required maxlength="120" placeholder="Начните вводить фамилию / Тегіңізді жаза бастаңыз"
+            role="combobox" aria-autocomplete="list" aria-controls="fioList" aria-expanded="false">
+          <ul id="fioList" class="suggest" role="listbox" hidden></ul>
         </label>
+        <p id="fioHint" class="fio-hint" hidden></p>
         <label>Район <span class="kz">/ Аудан</span>
           <input name="district" required maxlength="100" list="districtList">
           <datalist id="districtList"></datalist>

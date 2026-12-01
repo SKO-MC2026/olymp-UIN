@@ -13,6 +13,8 @@ var SH_SETTINGS = 'Настройки';
 var SH_RESULTS = 'Результаты_1_тур';
 var SH_TOUR2 = 'Тур_2_работы';
 var SH_LISTS = 'Списки';
+var SH_PEOPLE = 'Участники';
+var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет (необязательно)', 'Язык (необязательно)'];
 
 var RESULT_HEADERS = ['ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
   'Начало', 'Последнее сохранение', 'Срок', 'Статус', 'Правильно', 'Неправильно', 'Без ответа',
@@ -68,6 +70,11 @@ function setup() {
   if (ls.getLastRow() < 1) {
     ls.getRange(1, 1, 1, 2).setValues([['Район', 'Школа (необязательно)']]).setFontWeight('bold');
   }
+  var pp = ss.getSheetByName(SH_PEOPLE) || ss.insertSheet(SH_PEOPLE);
+  if (pp.getLastRow() < 1) {
+    pp.getRange(1, 1, 1, PEOPLE_HEADERS.length).setValues([PEOPLE_HEADERS]).setFontWeight('bold');
+    pp.setFrozenRows(1); pp.setColumnWidth(1, 300); pp.setColumnWidth(3, 260);
+  }
 
   // папки на Диске
   var folderId = getSetting_('ID_папки');
@@ -102,6 +109,10 @@ function checkFiles() {
     var p = parseTaskName_(g.getName());
     Logger.log('Задание 2 тура ' + g.getName() + ' → ' + (p ? p.cls + ' ' + p.subject + ' ' + p.lang : 'НЕ РАСПОЗНАНО (имя файла)'));
   }
+  CacheService.getScriptCache().removeAll(['people', 'available']);
+  var ppl = people_();
+  Logger.log('Участников в списке: ' + ppl.length +
+    (ppl.length ? ' (например: ' + ppl[0].fio + ', ' + ppl[0].school + ', ' + ppl[0].cls + ' класс)' : ''));
 }
 
 // ------------------------------------------------------------------ веб-API
@@ -115,7 +126,7 @@ function doPost(e) {
   try {
     var fn = {
       config: apiConfig_, start: apiStart_, save: apiSave_,
-      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_
+      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_
     }[req.action];
     if (!fn) return json_({ ok: false, error: 'unknown_action' });
     var res = fn(req);
@@ -509,6 +520,46 @@ function lists_() {
     if (String(r[1]).trim()) out[d].push(String(r[1]).trim());
   });
   return Object.keys(out).map(function (d) { return { district: d, schools: out[d] }; });
+}
+
+// ------------------------------------------------------------------ список участников (поиск по ФИО)
+function normName_(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-яәғқңөұүһі ]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function people_() {
+  var cache = CacheService.getScriptCache();
+  var c = cache.get('people');
+  if (c) return JSON.parse(c);
+  var sh = sheet_(SH_PEOPLE), out = [];
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) {
+      var fio = String(r[0]).replace(/\s+/g, ' ').trim();
+      if (!fio) return;
+      var cls = (String(r[3]).match(/[789]/) || [''])[0];
+      var subj = normName_(r[4]), lng = normName_(r[5]);
+      out.push({
+        fio: fio, district: String(r[1]).trim(), school: String(r[2]).trim(), cls: cls,
+        subject: /мат/.test(subj) ? 'math' : /физ/.test(subj) ? 'physics' : /инф/.test(subj) ? 'informatics' : '',
+        lang: /^(каз|қаз|kaz|kz)/.test(lng) ? 'kaz' : /^(рус|орыс|rus|ru)/.test(lng) ? 'rus' : ''
+      });
+    });
+  }
+  try { cache.put('people', JSON.stringify(out), 300); } catch (e) { }
+  return out;
+}
+
+/** Поиск участника по части ФИО (минимум 3 буквы), до 8 совпадений. */
+function apiFind_(req) {
+  var q = normName_(req.q).slice(0, 60);
+  if (q.replace(/ /g, '').length < 3) return { ok: true, items: [] };
+  var words = q.split(' ');
+  var items = people_().filter(function (p) {
+    var n = ' ' + normName_(p.fio);
+    return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
+  }).slice(0, 8);
+  return { ok: true, items: items };
 }
 
 function rootFolder_() {
