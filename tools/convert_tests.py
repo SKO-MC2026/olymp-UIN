@@ -22,7 +22,8 @@ NS = {
 W = '{%s}' % NS['w']; M = '{%s}' % NS['m']; R = '{%s}' % NS['r']
 A = '{%s}' % NS['a']; V = '{%s}' % NS['v']
 
-SUBJECTS = {'Математика': 'math', 'Физика': 'physics', 'Информатика': 'informatics'}
+SUBJECTS = {'Математика': 'math', 'Физика': 'physics', 'Информатика': 'informatics',
+            'Химия': 'chemistry', 'Биология': 'biology', 'География': 'geography'}
 LANGS = {'KAZ': 'kaz', 'RUS': 'rus'}
 
 PH_OPEN, PH_CLOSE = '\ue000', '\ue001'

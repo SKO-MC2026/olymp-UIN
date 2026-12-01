@@ -41,8 +41,23 @@ var DEFAULT_SETTINGS = [
 var SUBJECT_NAMES = {
   math: { rus: 'Математика', kaz: 'Математика' },
   physics: { rus: 'Физика', kaz: 'Физика' },
-  informatics: { rus: 'Информатика', kaz: 'Информатика' }
+  informatics: { rus: 'Информатика', kaz: 'Информатика' },
+  chemistry: { rus: 'Химия', kaz: 'Химия' },
+  biology: { rus: 'Биология', kaz: 'Биология' },
+  geography: { rus: 'География', kaz: 'География' }
 };
+
+/** Предмет по тексту: «Физика», «информатика», «9_chemistry_kaz» → код предмета или ''. */
+function subjectFromText_(s) {
+  var n = String(s || '').toLowerCase();
+  if (/информ|inform/.test(n)) return 'informatics';
+  if (/матем|math/.test(n)) return 'math';
+  if (/физ|phys/.test(n)) return 'physics';
+  if (/хим|chem/.test(n)) return 'chemistry';
+  if (/биол|bio/.test(n)) return 'biology';
+  if (/геогр|geo/.test(n)) return 'geography';
+  return '';
+}
 
 // ------------------------------------------------------------------ установка
 function setup() {
@@ -412,7 +427,7 @@ function parseTaskName_(name) {
   var n = name.toLowerCase();
   if (/ответ|жауап/.test(n)) return null;
   var m = n.match(/^(\d+)/); if (!m) return null;
-  var subject = /матем|math/.test(n) ? 'math' : /физ|phys/.test(n) ? 'physics' : /информ|inform/.test(n) ? 'informatics' : null;
+  var subject = subjectFromText_(n) || null;
   var lang = /каз|kaz|қаз/.test(n) ? 'kaz' : /рус|rus/.test(n) ? 'rus' : null;
   if (!subject || !lang) return null;
   return { cls: m[1], subject: subject, lang: lang };
@@ -541,7 +556,7 @@ function people_() {
       var subj = normName_(r[4]), lng = normName_(r[5]);
       out.push({
         fio: fio, district: String(r[1]).trim(), school: String(r[2]).trim(), cls: cls,
-        subject: /мат/.test(subj) ? 'math' : /физ/.test(subj) ? 'physics' : /инф/.test(subj) ? 'informatics' : '',
+        subject: subjectFromText_(subj),
         lang: /^(каз|қаз|kaz|kz)/.test(lng) ? 'kaz' : /^(рус|орыс|rus|ru)/.test(lng) ? 'rus' : ''
       });
     });
@@ -550,15 +565,15 @@ function people_() {
   return out;
 }
 
-/** Поиск участника по части ФИО (минимум 3 буквы), до 8 совпадений. */
+/** Поиск участника по части ФИО (с первой буквы), до 15 совпадений. */
 function apiFind_(req) {
   var q = normName_(req.q).slice(0, 60);
-  if (q.replace(/ /g, '').length < 3) return { ok: true, items: [] };
+  if (q.replace(/ /g, '').length < 1) return { ok: true, items: [] };
   var words = q.split(' ');
   var items = people_().filter(function (p) {
     var n = ' ' + normName_(p.fio);
     return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
-  }).slice(0, 8);
+  }).slice(0, 15);
   return { ok: true, items: items };
 }
 

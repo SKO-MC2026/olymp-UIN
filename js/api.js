@@ -68,7 +68,7 @@
           res = { ok: true, windows: w, minutes: 30, districts: [
             { district: 'Демо-район', schools: ['Школа №1', 'Школа №2'] }],
             available: [7, 8, 9].reduce(function (a, c) {
-              ['math', 'physics', 'informatics'].forEach(function (s) { ['kaz', 'rus'].forEach(function (l) { a.push({ cls: String(c), subject: s, lang: l }); }); });
+              ['math', 'physics', 'informatics', 'chemistry', 'biology', 'geography'].forEach(function (s) { ['kaz', 'rus'].forEach(function (l) { a.push({ cls: String(c), subject: s, lang: l }); }); });
               return a;
             }, []) };
           break;
@@ -81,7 +81,7 @@
           ];
           var nq = String(req.q || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
           var ws = nq.split(' ');
-          res = { ok: true, items: nq.replace(/ /g, '').length < 3 ? [] : people.filter(function (p) {
+          res = { ok: true, items: nq.replace(/ /g, '').length < 1 ? [] : people.filter(function (p) {
             var n = ' ' + p.fio.toLowerCase().replace(/ё/g, 'е');
             return ws.every(function (w) { return n.indexOf(' ' + w) >= 0; });
           }) };
@@ -136,7 +136,7 @@
               wr++; return '-';
             });
             var st = x.status !== 'завершён' && t > x.deadline + 60000 ? 'время вышло' : x.status;
-            var subj = { math: 'Математика', physics: 'Физика', informatics: 'Информатика' }[x.profile.subject];
+            var subj = { math: 'Математика', physics: 'Физика', informatics: 'Информатика', chemistry: 'Химия', biology: 'Биология', geography: 'География' }[x.profile.subject];
             return { 'ID': x.id, 'ФИО': x.profile.fio, 'Район': x.profile.district, 'Школа': x.profile.school,
               'Класс': x.profile.cls, 'Предмет': subj, 'Язык': x.profile.lang === 'kaz' ? 'каз' : 'рус',
               'Начало': x.start, 'Последнее сохранение': x.saved || '', 'Срок': x.deadline, 'Статус': st,

@@ -3,7 +3,8 @@
   'use strict';
   var CFG = window.OLYMP_CONFIG || {};
   var STORE_KEY = 'olymp.v1';
-  var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика' };
+  var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика',
+    chemistry: 'Химия', biology: 'Биология', geography: 'География' };
   var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   // ---------------------------------------------------------------- тексты
@@ -246,14 +247,14 @@
       hint.hidden = true;
       clearTimeout(timer);
       var q = inp.value;
-      if (norm(q).replace(/ /g, '').length < 3) { seq++; close(); return; }
+      if (norm(q).replace(/ /g, '').length < 1) { seq++; close(); return; }
       timer = setTimeout(function () { search(q); }, 300);
     });
     inp.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (list.hidden || !items.length)) {
         // Enter в поле ФИО не отправляет форму — сначала показываем список
         e.preventDefault(); clearTimeout(timer);
-        if (norm(inp.value).replace(/ /g, '').length >= 3) search(inp.value);
+        if (norm(inp.value).replace(/ /g, '').length >= 1) search(inp.value);
         return;
       }
       if (list.hidden || !items.length) return;
