@@ -14,6 +14,53 @@
     cred = { fio: e.target.fio.value.trim(), password: e.target.pw.value.trim() };
     request('load');
   });
+  // ---------------------------------------------------------- поиск ФИО жюри (с первой буквы)
+  (function () {
+    var inp = $('loginForm').fio, list = $('juryList'), timer = null, items = [], active = -1, seq = 0, cache = {};
+    function close() { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; }
+    function draw() {
+      if (!items.length) { list.innerHTML = '<li class="s-none">Не найдено — проверьте фамилию</li>'; }
+      else list.innerHTML = items.map(function (j, i) {
+        return '<li role="option" data-i="' + i + '" class="' + (i === active ? 'active' : '') + '"><div class="s-name">' + esc(j.fio) +
+          '</div><div class="s-meta">' + esc(j.subjects) + '</div></li>';
+      }).join('');
+      list.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    }
+    function pick(i) {
+      var j = items[i]; if (!j) return;
+      inp.value = j.fio; close();
+      $('loginForm').pw.focus();
+    }
+    async function search(q) {
+      var my = ++seq, key = q.toLowerCase();
+      var res = cache[key];
+      if (!res) {
+        try { res = await API.call('juryFind', { q: q }); } catch (e) { return; }
+        if (res.ok) cache[key] = res;
+      }
+      if (my !== seq || !res.ok) return;
+      items = res.items || []; active = items.length ? 0 : -1; draw();
+    }
+    inp.addEventListener('input', function () {
+      clearTimeout(timer);
+      var q = inp.value.trim();
+      if (!q) { seq++; close(); return; }
+      timer = setTimeout(function () { search(q); }, 250);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (list.hidden || !items.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % items.length; draw(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = (active - 1 + items.length) % items.length; draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); pick(active); }
+      else if (e.key === 'Escape') close();
+    });
+    list.addEventListener('mousedown', function (e) {
+      var li = e.target.closest('li[data-i]'); if (!li) return;
+      e.preventDefault(); pick(Number(li.getAttribute('data-i')));
+    });
+    inp.addEventListener('blur', function () { setTimeout(close, 150); });
+  })();
+
   $('btnLogout').addEventListener('click', function () {
     if (Object.keys(edits).length && !confirm('Есть несохранённые оценки. Всё равно выйти?')) return;
     try { sessionStorage.removeItem(KEY); } catch (e) { }

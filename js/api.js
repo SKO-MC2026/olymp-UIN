@@ -164,6 +164,15 @@
             jury: [{ fio: 'Жюри Демо', subjects: 'Математика', sent: d.jurySent || '' }] };
           break;
         }
+        case 'juryFind': {
+          var jq = String(req.q || '').toLowerCase().replace(/ё/g, 'е').trim();
+          var jall = [{ fio: 'Жюри Демо', subjects: 'Математика' }, { fio: 'Ипова Ақмарал Сулейменовна', subjects: 'Биология' }, { fio: 'Иванова Ольга Федоровна', subjects: 'Биология' }];
+          res = { ok: true, items: !jq ? [] : jall.filter(function (j) {
+            var n = ' ' + j.fio.toLowerCase().replace(/ё/g, 'е');
+            return jq.split(/\s+/).every(function (w) { return n.indexOf(' ' + w) >= 0; });
+          }) };
+          break;
+        }
         case 'jury': {
           if (String(req.fio || '').trim().toLowerCase() !== 'жюри демо' || req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
           if (req.op !== 'load' && d.jurySent) { res = { ok: false, error: 'sent' }; break; }

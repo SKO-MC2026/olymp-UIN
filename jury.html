@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Жюри олимпиады</title>
-  <link rel="stylesheet" href="css/style.css?v=20261202d">
+  <link rel="stylesheet" href="css/style.css?v=20261202e">
   <style>
     main { max-width: 1400px; }
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
@@ -41,7 +41,10 @@
     <section class="card narrow" id="login">
       <h1>Вход для жюри</h1>
       <form id="loginForm" autocomplete="on">
-        <label>ФИО <input name="fio" required autocomplete="username" placeholder="Фамилия Имя Отчество"></label>
+        <label class="fio-wrap">ФИО <input name="fio" required autocomplete="off" placeholder="Начните вводить фамилию"
+            role="combobox" aria-autocomplete="list" aria-controls="juryList" aria-expanded="false">
+          <ul id="juryList" class="suggest" role="listbox" hidden></ul>
+        </label>
         <label>Пароль <input type="password" name="pw" required autocomplete="current-password"></label>
         <p class="error" id="loginErr" hidden></p>
         <button class="btn primary" type="submit">Войти</button>
@@ -80,9 +83,9 @@
     <div id="loading" class="loading" hidden><div class="spinner"></div></div>
   </main>
 
-  <script src="js/config.js?v=20261202d"></script>
-  <script src="js/demo-data.js?v=20261202d"></script>
-  <script src="js/api.js?v=20261202d"></script>
-  <script src="js/jury.js?v=20261202d"></script>
+  <script src="js/config.js?v=20261202e"></script>
+  <script src="js/demo-data.js?v=20261202e"></script>
+  <script src="js/api.js?v=20261202e"></script>
+  <script src="js/jury.js?v=20261202e"></script>
 </body>
 </html>

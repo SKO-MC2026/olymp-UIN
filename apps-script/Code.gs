@@ -166,7 +166,7 @@ function doPost(e) {
     var fn = {
       config: apiConfig_, start: apiStart_, save: apiSave_,
       tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_,
-      jury: apiJury_
+      jury: apiJury_, juryFind: apiJuryFind_
     }[req.action];
     if (!fn) return json_({ ok: false, error: 'unknown_action' });
     var res = fn(req);
@@ -443,6 +443,20 @@ function juryOwns_(j, o) {
   return j.subjects.indexOf(subjectCode_(o['Предмет'])) >= 0 &&
     (!j.classes.length || j.classes.indexOf(String(o['Класс'])) >= 0) &&
     (!j.lang || j.lang === o['Язык']);
+}
+
+/** Подсказки ФИО на странице входа жюри (только ФИО и предмет, без паролей). */
+function apiJuryFind_(req) {
+  var q = normName_(req.q).slice(0, 60);
+  if (!q) return { ok: true, items: [] };
+  var words = q.split(' ');
+  var items = juryList_().filter(function (j) {
+    var n = ' ' + normName_(j.fio);
+    return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
+  }).slice(0, 12).map(function (j) {
+    return { fio: j.fio, subjects: j.subjects.map(function (s) { return subjectName_(s, 'rus'); }).join(', ') };
+  });
+  return { ok: true, items: items };
 }
 
 /**
