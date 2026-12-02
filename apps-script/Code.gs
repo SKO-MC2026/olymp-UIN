@@ -488,10 +488,10 @@ function teamOf_(o, teams) {
   var d = String(o['Район'] || '—').replace(/\s+/g, ' ').trim();
   var t = teams[normName_(o['ФИО']) + '|' + String(o['Класс'])] || '';
   var n = normName_(t);
-  if (/^(рус|орыс|rus)/.test(n) && n.length < 15) return d + ' русский';
-  if (/^(каз|қаз|kaz)/.test(n) && n.length < 15) return d + ' казахский';
+  if (/^(рус|орыс|rus)/.test(n) && n.length < 15) return d + ' (рус)';
+  if (/^(каз|қаз|kaz)/.test(n) && n.length < 15) return d + ' (каз)';
   if (t) return t;
-  return d + ' ' + (o['Язык'] === 'каз' ? 'казахский' : 'русский');
+  return d + ' ' + (o['Язык'] === 'каз' ? '(каз)' : '(рус)');
 }
 
 function resultKey_(o) {
