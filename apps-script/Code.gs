@@ -21,7 +21,8 @@ var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Пр�
 
 var RESULT_HEADERS = ['ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
   'Начало', 'Последнее сохранение', 'Срок', 'Статус', 'Правильно', 'Неправильно', 'Без ответа',
-  'Всего', 'Процент', 'Уходы со страницы', 'Ответы (JSON)', 'Ключ', 'Порядок вопросов', 'Баллы 2 тура'];
+  'Всего', 'Процент', 'Уходы со страницы', 'Ответы (JSON)', 'Ключ', 'Порядок вопросов', 'Баллы 2 тура',
+  'Уходы 2 тура', 'Тур 2 завершён'];
 var COL = {};
 RESULT_HEADERS.forEach(function (h, i) { COL[h] = i + 1; });
 
@@ -86,9 +87,12 @@ function setup() {
   if (rs.getLastRow() < 1) {
     rs.getRange(1, 1, 1, RESULT_HEADERS.length).setValues([RESULT_HEADERS]).setFontWeight('bold');
     rs.setFrozenRows(1);
-  } else if (rs.getRange(1, COL['Баллы 2 тура']).getValue() !== 'Баллы 2 тура') {
-    // новый столбец: сюда организатор вписывает баллы за 2 тур после проверки PDF
-    rs.getRange(1, COL['Баллы 2 тура']).setValue('Баллы 2 тура').setFontWeight('bold').setBackground('#fff4c2');
+  } else {
+    // новые столбцы в конце: «Баллы 2 тура», «Уходы 2 тура», «Тур 2 завершён»
+    var head = rs.getRange(1, 1, 1, RESULT_HEADERS.length).getValues()[0];
+    RESULT_HEADERS.forEach(function (h, i) {
+      if (head[i] !== h) rs.getRange(1, i + 1).setValue(h).setFontWeight('bold').setBackground('#fff4c2');
+    });
   }
   var t2 = ss.getSheetByName(SH_TOUR2) || ss.insertSheet(SH_TOUR2);
   if (t2.getLastRow() < 1) {
@@ -170,7 +174,7 @@ function doPost(e) {
   try {
     var fn = {
       config: apiConfig_, start: apiStart_, save: apiSave_,
-      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_,
+      tour2: apiTour2_, t2save: apiT2Save_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_,
       jury: apiJury_, juryFind: apiJuryFind_
     }[req.action];
     if (!fn) return json_({ ok: false, error: 'unknown_action' });
@@ -184,10 +188,17 @@ function doPost(e) {
 
 function apiConfig_(req) {
   var w = windows_();
-  return {
+  var res = {
     ok: true, windows: w, minutes: Number(getSetting_('Тур1_минут') || 30),
     available: availableTests_(), districts: lists_()
   };
+  // весь список участников сразу — поиск по ФИО в браузере работает мгновенно (только после открытия сайта)
+  if (Date.now() >= w.open) {
+    res.people = people_().map(function (p) {
+      return { fio: p.fio, district: p.district, school: p.school, cls: p.cls, subject: p.subject, lang: p.lang };
+    });
+  }
+  return res;
 }
 
 /** Начать (или продолжить) тест. */
@@ -292,7 +303,12 @@ function apiTour2_(req) {
   if (!tour1Done_(p, w, now)) { res.state = 'tour1'; return res; }
   // open — задание видно и можно загружать; upload — задание закрыто, только загрузка PDF; closed — всё закрыто
   res.state = now <= w.t2end ? 'open' : now <= w.t2upload ? 'upload' : 'closed';
-  if (res.state !== 'open') { closeTaskSharing_(); return res; }
+  // ученик нажал «Завершить работу» — задание больше не открываем (даже на другом компьютере)
+  if (res.state !== 'closed') {
+    var sh = sheet_(SH_RESULTS), row = findRow_(sh, COL['Ключ'], personKey_(p));
+    if (row && sh.getRange(row, COL['Тур 2 завершён']).getValue()) res.state = 'done';
+  }
+  if (res.state !== 'open') { if (res.state !== 'done') closeTaskSharing_(); return res; }
   var f = findTaskFile_(p.cls, p.subject, p.lang);
   if (f) {
     try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
@@ -302,6 +318,24 @@ function apiTour2_(req) {
     res.taskMissing = true;
   }
   return res;
+}
+
+/** 2 тур: уходы со страницы и «Завершить работу». */
+function apiT2Save_(req) {
+  var p = cleanProfile_(req.profile);
+  if (!p) return { ok: false, error: 'profile' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = sheet_(SH_RESULTS), row = findRow_(sh, COL['Ключ'], personKey_(p));
+    if (!row) return { ok: true, saved: false };
+    var lv = Math.max(0, Math.min(1000, Number(req.leaves) || 0));
+    var cell = sh.getRange(row, COL['Уходы 2 тура']);
+    if (lv > (Number(cell.getValue()) || 0)) cell.setValue(lv);
+    var fin = sh.getRange(row, COL['Тур 2 завершён']);
+    if (req.finish && !fin.getValue()) fin.setValue(new Date());
+  } finally { lock.releaseLock(); }
+  return { ok: true, saved: true };
 }
 
 /** 1 тур для ученика закончен: сдал тест, вышло его время или закончилось время 1 тура у всех. */
@@ -484,12 +518,12 @@ function juryOwns_(j, o) {
 /** Подсказки ФИО на странице входа жюри (только ФИО и предмет, без паролей). */
 function apiJuryFind_(req) {
   var q = normName_(req.q).slice(0, 60);
-  if (!q) return { ok: true, items: [] };
-  var words = q.split(' ');
+  if (!q && !req.all) return { ok: true, items: [] };
+  var words = q ? q.split(' ') : [];
   var items = juryList_().filter(function (j) {
     var n = ' ' + normName_(j.fio);
     return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
-  }).slice(0, 12).map(function (j) {
+  }).slice(0, req.all ? 500 : 12).map(function (j) {
     return { fio: j.fio, subjects: j.subjects.map(function (s) { return subjectName_(s, 'rus'); }).join(', ') };
   });
   return { ok: true, items: items };

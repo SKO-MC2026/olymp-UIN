@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var data = null, password = '', autoTimer = null, sortKey = 'Процент', sortDir = -1;
+  var data = null, password = '', autoTimer = null, sortKey = 'Итого', sortDir = -1;
 
   $('demoBadge').hidden = !API.isDemo;
   try { password = sessionStorage.getItem('olymp.admin.pw') || ''; } catch (e) { }
@@ -47,11 +47,12 @@
     });
   }
 
-  var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Процент', 'Баллы 2 тура', 'Итого', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы'];
+  var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Уходы 2 тура', 'Тур 2 завершён'];
   function num(v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
   // личный балл = правильные ответы 1 тура + баллы 2 тура
   function addTotals() {
     data.results.forEach(function (r) {
+      r['Баллы 1 тура'] = num(r['Правильно']);
       r['Баллы 2 тура'] = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
       r['Итого'] = Math.round((num(r['Правильно']) + num(r['Баллы 2 тура'])) * 100) / 100;
     });
@@ -100,10 +101,10 @@
     renderTeams();
     var rows = filtered();
     var done = rows.filter(function (r) { return r['Статус'] !== 'идёт тест'; }).length;
-    var avg = rows.length ? rows.reduce(function (s, r) { return s + (Number(r['Процент']) || 0); }, 0) / rows.length : 0;
+    var avg = rows.length ? rows.reduce(function (s, r) { return s + (Number(r['Баллы 1 тура']) || 0); }, 0) / rows.length : 0;
     $('stats').innerHTML = [
       ['Участников', rows.length], ['Сейчас пишут', rows.length - done], ['Закончили', done],
-      ['Средний %', avg.toFixed(1)], ['Работ 2 тура', data.uploads.length]
+      ['Средний балл 1 тура', avg.toFixed(1)], ['Работ 2 тура', data.uploads.length]
     ].map(function (s) { return '<div class="stat">' + s[0] + '<b>' + s[1] + '</b></div>'; }).join('');
 
     var h = '<thead><tr><th>№</th>' + COLS.map(function (c) {
@@ -113,7 +114,7 @@
       var st = r['Статус'], cls = st === 'завершён' ? 'st-ok' : st === 'идёт тест' ? 'st-run' : 'st-late';
       h += '<tr><td class="num">' + (i + 1) + '</td>' + COLS.map(function (c) {
         var v = r[c];
-        if (c === 'Начало' || c === 'Последнее сохранение') return '<td>' + fmtTime(v) + '</td>';
+        if (c === 'Начало' || c === 'Последнее сохранение' || c === 'Тур 2 завершён') return '<td>' + fmtTime(v) + '</td>';
         if (c === 'Статус') return '<td class="' + cls + '">' + esc(v) + '</td>';
         if (c === 'Процент') return '<td class="num"><span class="pct">' + v + '%</span><span class="bar" style="width:' + Math.round((v || 0) * 0.6) + 'px"></span></td>';
         return '<td' + (typeof v === 'number' ? ' class="num"' : '') + '>' + esc(v) + '</td>';
@@ -152,19 +153,18 @@
     if (!window.XLSX) { alert('Библиотека Excel не загрузилась. Проверьте интернет.'); return; }
     var all = data.results.slice().sort(function (a, b) {
       return String(a['Класс']).localeCompare(String(b['Класс'])) || String(a['Предмет']).localeCompare(String(b['Предмет']), 'ru') ||
-        String(a['Язык']).localeCompare(String(b['Язык'])) || (b['Процент'] - a['Процент']);
+        String(a['Язык']).localeCompare(String(b['Язык'])) || (b['Итого'] - a['Итого']);
     });
     var wb = XLSX.utils.book_new();
 
     // Лист 1: итоги 1 тура
-    var head = ['№', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Всего вопросов', 'Процент', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Баллы 2 тура', 'Итого'];
+    var head = ['№', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Всего вопросов', 'Баллы 1 тура', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Баллы 2 тура', 'Итого'];
     var aoa = [head].concat(all.map(function (r, i) {
       return [i + 1, r['ФИО'], r['Район'], r['Школа'], Number(r['Класс']), r['Предмет'], r['Язык'], r['Правильно'], r['Неправильно'],
-        r['Без ответа'], r['Всего'], (Number(r['Процент']) || 0) / 100, r['Статус'], fmtTime(r['Начало']), fmtTime(r['Последнее сохранение']), r['Уходы со страницы'],
+        r['Без ответа'], r['Всего'], r['Баллы 1 тура'], r['Статус'], fmtTime(r['Начало']), fmtTime(r['Последнее сохранение']), r['Уходы со страницы'],
         r['Баллы 2 тура'], r['Итого']];
     }));
     var ws = XLSX.utils.aoa_to_sheet(aoa);
-    for (var i = 1; i < aoa.length; i++) { var c = ws[XLSX.utils.encode_cell({ r: i, c: 11 })]; if (c) c.z = '0.0%'; }
     ws['!cols'] = [5, 32, 18, 28, 7, 14, 6, 11, 13, 11, 10, 10, 13, 10, 12, 10, 12, 8].map(function (w) { return { wch: w }; });
     ws['!autofilter'] = { ref: 'A1:R' + aoa.length };
 

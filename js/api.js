@@ -42,6 +42,12 @@
 
   // ------------------------------------------------------------ ДЕМО
   var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика', chemistry: 'Химия', biology: 'Биология', geography: 'География' };
+  var DEMO_PEOPLE = [
+    { fio: 'Ахметова Айгерим Сериковна', district: 'Демо-район', school: 'Школа №1', cls: '8', subject: '', lang: 'kaz' },
+    { fio: 'Иванов Иван Петрович', district: 'Демо-район', school: 'Школа №2', cls: '9', subject: 'physics', lang: 'rus' },
+    { fio: 'Иванова Мария Сергеевна', district: 'Другой район', school: 'Гимназия №5', cls: '7', subject: '', lang: '' },
+    { fio: 'Сериков Нурлан Ержанович', district: 'Демо-район', school: 'Школа №1', cls: '9', subject: 'math', lang: 'kaz' }
+  ];
   var Demo = {
     key: 'olymp.demo.db',
     db: function () {
@@ -73,14 +79,10 @@
               ['math', 'physics', 'informatics', 'chemistry', 'biology', 'geography'].forEach(function (s) { ['kaz', 'rus'].forEach(function (l) { a.push({ cls: String(c), subject: s, lang: l }); }); });
               return a;
             }, []) };
+          if (!w.open || t >= w.open) res.people = DEMO_PEOPLE;
           break;
         case 'find': {
-          var people = [
-            { fio: 'Ахметова Айгерим Сериковна', district: 'Демо-район', school: 'Школа №1', cls: '8', subject: '', lang: 'kaz' },
-            { fio: 'Иванов Иван Петрович', district: 'Демо-район', school: 'Школа №2', cls: '9', subject: 'physics', lang: 'rus' },
-            { fio: 'Иванова Мария Сергеевна', district: 'Другой район', school: 'Гимназия №5', cls: '7', subject: '', lang: '' },
-            { fio: 'Сериков Нурлан Ержанович', district: 'Демо-район', school: 'Школа №1', cls: '9', subject: 'math', lang: 'kaz' }
-          ];
+          var people = DEMO_PEOPLE;
           var nq = String(req.q || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
           var ws = nq.split(' ');
           res = { ok: true, items: nq.replace(/ /g, '').length < 1 ? [] : people.filter(function (p) {
@@ -119,8 +121,18 @@
           var r1 = d.results[this.pkey(req.profile)];
           var done1 = t > w.t1end + 60000 || (r1 && (r1.status === 'завершён' || t > r1.deadline + 60000));
           if (st2 !== 'wait' && !done1) st2 = 'tour1';
+          if ((st2 === 'open' || st2 === 'upload') && ((d.t2 || {})[this.pkey(req.profile)] || {}).done) st2 = 'done';
           res = { ok: true, windows: w, state: st2, uploads: mine };
           if (st2 === 'open') { res.taskUrl = 'demo-task.html'; res.taskName = 'Демо-задание.pdf'; }
+          break;
+        }
+        case 't2save': {
+          d.t2 = d.t2 || {};
+          var t2k = this.pkey(req.profile), t2r = d.t2[t2k] = d.t2[t2k] || {};
+          t2r.leaves = Math.max(t2r.leaves || 0, req.leaves || 0);
+          if (req.finish && !t2r.done) t2r.done = t;
+          this.store(d);
+          res = { ok: true, saved: true };
           break;
         }
         case 'upload': {
@@ -156,7 +168,8 @@
               'Класс': x.profile.cls, 'Предмет': subj, 'Язык': x.profile.lang === 'kaz' ? 'каз' : 'рус',
               'Начало': x.start, 'Последнее сохранение': x.saved || '', 'Срок': x.deadline, 'Статус': st,
               'Правильно': c, 'Неправильно': wr, 'Без ответа': e, 'Всего': det.length,
-              'Процент': det.length ? Math.round(c / det.length * 1000) / 10 : 0, 'Уходы со страницы': x.leaves || 0, detail: det };
+              'Процент': det.length ? Math.round(c / det.length * 1000) / 10 : 0, 'Уходы со страницы': x.leaves || 0,
+              'Уходы 2 тура': ((d.t2 || {})[key] || {}).leaves || 0, 'Тур 2 завершён': ((d.t2 || {})[key] || {}).done || '', detail: det };
           });
           var ups = d.uploads.map(function (u) {
             var sc = (d.scores || {})[u.key];
@@ -169,9 +182,9 @@
           break;
         }
         case 'juryFind': {
-          var jq = String(req.q || '').toLowerCase().replace(/ё/g, 'е').trim();
+          var jq = req.all ? ' ' : String(req.q || '').toLowerCase().replace(/ё/g, 'е').trim();
           var jall = [{ fio: 'Жюри Демо', subjects: 'Математика' }, { fio: 'Ипова Ақмарал Сулейменовна', subjects: 'Биология' }, { fio: 'Иванова Ольга Федоровна', subjects: 'Биология' }];
-          res = { ok: true, items: !jq ? [] : jall.filter(function (j) {
+          res = { ok: true, items: !jq ? [] : req.all ? jall : jall.filter(function (j) {
             var n = ' ' + j.fio.toLowerCase().replace(/ё/g, 'е');
             return jq.split(/\s+/).every(function (w) { return n.indexOf(' ' + w) >= 0; });
           }) };

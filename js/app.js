@@ -33,6 +33,10 @@
       t2locked: '2 тур откроется после завершения 1 тура. Сначала завершите тест.',
       t2lockedS: 'Откроется после завершения 1 тура', t2ready: 'Можно переходить ко 2 туру',
       t2left: 'До конца 2 тура', upLeft: 'Приём PDF',
+      t2finish: 'Завершить работу',
+      confirmT2: 'Завершить письменную работу?\nЗадание закроется, и открыть его снова будет нельзя.',
+      yesT2: 'Да, завершить',
+      t2doneMsg: 'Письменная работа завершена ✓ Сдайте бланки ответов наблюдателю для сканирования и загрузки (приём PDF до {t}).',
       warnTitle: '⏰ Внимание!', warn: 'До конца осталось {m} мин.', warnT2: 'До конца 2 тура осталось {m} мин. Заканчивайте работу и готовьте листы к сканированию.',
       okBtn: 'Понятно',
       rules1: [
@@ -65,6 +69,9 @@
       shieldFsBtn: 'Вернуться к тесту (полный экран)',
       shieldBack: 'Вы ушли со страницы теста (или нажали Win / PrintScreen). Это фиксируется как нарушение.',
       shieldBtn: 'Вернуться к тесту',
+      shieldBack2: 'Вы ушли со страницы задания (или нажали Win / PrintScreen). Это фиксируется как нарушение.',
+      shieldFs2: 'Задание открыто в полноэкранном режиме. Выход из него фиксируется как нарушение.',
+      shieldBtn2: 'Вернуться к заданию', shieldFsBtn2: 'Вернуться к заданию (полный экран)',
       leaveWarn: 'Вы покинули страницу теста. Это фиксируется!', noCopy: 'Копирование запрещено',
       confirmChange: 'Выйти и зарегистрировать другого участника на этом компьютере?', yes: 'Да', no: 'Отмена',
       errNet: 'Нет связи с сервером. Проверьте интернет и попробуйте снова.',
@@ -87,6 +94,10 @@
       t2locked: '2-тур 1-тур аяқталғаннан кейін ашылады. Алдымен тестті аяқтаңыз.',
       t2lockedS: '1-тур аяқталғаннан кейін ашылады', t2ready: '2-турға өтуге болады',
       t2left: '2-тур аяқталуына', upLeft: 'PDF қабылдау',
+      t2finish: 'Жұмысты аяқтау',
+      confirmT2: 'Жазбаша жұмысты аяқтайсыз ба?\nТапсырма жабылады және оны қайта ашу мүмкін болмайды.',
+      yesT2: 'Иә, аяқтау',
+      t2doneMsg: 'Жазбаша жұмыс аяқталды ✓ Жауап парақтарын сканерлеп жүктеу үшін бақылаушыға тапсырыңыз (PDF {t}-ге дейін қабылданады).',
       warnTitle: '⏰ Назар аударыңыз!', warn: 'Аяқталуына {m} минут қалды.', warnT2: '2-тур аяқталуына {m} минут қалды. Жұмысты аяқтап, парақтарды сканерлеуге дайындаңыз.',
       okBtn: 'Түсінікті',
       rules1: [
@@ -119,6 +130,9 @@
       shieldFsBtn: 'Тестке оралу (толық экран)',
       shieldBack: 'Сіз тест бетінен шықтыңыз (немесе Win / PrintScreen бастыңыз). Бұл бұзушылық ретінде тіркеледі.',
       shieldBtn: 'Тестке оралу',
+      shieldBack2: 'Сіз тапсырма бетінен шықтыңыз (немесе Win / PrintScreen бастыңыз). Бұл бұзушылық ретінде тіркеледі.',
+      shieldFs2: 'Тапсырма толық экран режимінде ашылған. Одан шығу бұзушылық ретінде тіркеледі.',
+      shieldBtn2: 'Тапсырмаға оралу', shieldFsBtn2: 'Тапсырмаға оралу (толық экран)',
       leaveWarn: 'Сіз тест бетінен шықтыңыз. Бұл тіркеледі!', noCopy: 'Көшіруге тыйым салынған',
       confirmChange: 'Шығып, осы компьютерде басқа қатысушыны тіркейсіз бе?', yes: 'Иә', no: 'Болдырмау',
       errNet: 'Сервермен байланыс жоқ. Интернетті тексеріп, қайталап көріңіз.',
@@ -149,7 +163,8 @@
   function show(name) {
     ['mobile', 'closed', 'register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
     $('timerBox').hidden = name !== 'test';
-    if (name !== 'test') { $('shield').hidden = true; if (typeof exitFull === 'function') exitFull(); }
+    if (name !== 'test') $('shield').hidden = true;
+    if (name !== 'test' && name !== 'tour2' && typeof exitFull === 'function') exitFull();
     if (name !== 'tour2') clearInterval(tour2.timer);
     document.body.classList.toggle('in-test', name === 'test');
     window.scrollTo(0, 0);
@@ -326,7 +341,8 @@
     $('btnPvLogin').addEventListener('click', login);
     f.pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); login(); } });
     // подсказки ФИО жюри
-    var inp = f.jfio, list = $('pvList'), items = [], active = -1, timer = null, seq = 0;
+    var inp = f.jfio, list = $('pvList'), items = [], active = -1, timer = null, seq = 0, all = null;
+    API.call('juryFind', { all: true }).then(function (r) { if (r && r.ok) all = r.items; }).catch(function () { });
     function close() { list.hidden = true; active = -1; }
     function draw() {
       list.innerHTML = items.length ? items.map(function (j, i) {
@@ -339,6 +355,7 @@
     inp.addEventListener('input', function () {
       clearTimeout(timer); var q = inp.value.trim();
       if (!q) { seq++; close(); return; }
+      if (all) { items = localFind(all, q, 12); active = items.length ? 0 : -1; draw(); return; }
       timer = setTimeout(async function () {
         var my = ++seq, res;
         try { res = await API.call('juryFind', { q: q }); } catch (e) { return; }
@@ -414,6 +431,20 @@
     });
   }
   // поиск по ФИО в списке участников → автозаполнение (поля можно исправить вручную)
+  // поиск по началу слов ФИО в уже загруженном списке — мгновенно, без запроса к серверу
+  function nameNorm(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-яәғқңөұүһі ]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function localFind(list, q, max) {
+    var words = nameNorm(q).split(' ').filter(Boolean);
+    if (!words.length) return [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < max; i++) {
+      var n = ' ' + (list[i]._n || (list[i]._n = nameNorm(list[i].fio)));
+      if (words.every(function (w) { return n.indexOf(' ' + w) >= 0; })) out.push(list[i]);
+    }
+    return out;
+  }
   (function fioSearch() {
     var f = $('regForm'), inp = f.fio, list = $('fioList'), hint = $('fioHint');
     var items = [], active = -1, timer = null, seq = 0, cache = {};
@@ -450,6 +481,10 @@
     }
     async function search(q) {
       var my = ++seq, key = norm(q);
+      if (config && config.people) { // список уже загружен — ищем сразу
+        items = localFind(config.people, q, 15); active = items.length ? 0 : -1;
+        render(q); return;
+      }
       var res = cache[key];
       if (!res) {
         try { res = await API.call('find', { q: q }, { tries: 2 }); } catch (e) { return; }
@@ -465,7 +500,7 @@
       clearTimeout(timer);
       var q = inp.value;
       if (norm(q).replace(/ /g, '').length < 1) { seq++; close(); return; }
-      timer = setTimeout(function () { search(q); }, 300);
+      if (config && config.people) search(q); else timer = setTimeout(function () { search(q); }, 300);
     });
     inp.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (list.hidden || !items.length)) {
@@ -569,9 +604,17 @@
     }
   });
   $('btnStart').addEventListener('click', function () { enterFull(); startTest(false); });
-  $('btnTour2').addEventListener('click', tour2);
+  $('btnTour2').addEventListener('click', function () { enterFull(); tour2(); });
   $('btnDoneBack').addEventListener('click', lobby);
   $('btnT2Back').addEventListener('click', function () { clearInterval(tour2.timer); lobby(); });
+  $('btnT2Finish').addEventListener('click', async function () {
+    if (!(await confirmBox(t('confirmT2'), t('yesT2'), t('no')))) return;
+    S.t2done = true; persist();
+    closeTask();
+    t2send(true);
+    exitFull(); $('shield').hidden = true;
+    tour2Refresh();
+  });
 
   // ---------------------------------------------------------------- 1 тур
   async function startTest(resume) {
@@ -610,8 +653,7 @@
     cur = Math.min(a.cur, a.order.length - 1);
     show('test');
     // водяной знак с ФИО — виден на любом фото/скриншоте экрана
-    var wm = esc(S.profile.fio + ' · ' + S.profile.school);
-    $('watermark').innerHTML = new Array(40).join('<span>' + wm + '</span>');
+    fillWatermark('watermark');
     if (FS_OK && !isFull()) setTimeout(function () { if (!isFull()) shieldOn(false); }, 600);
     buildNav();
     renderQ();
@@ -754,15 +796,21 @@
 
   // ---------------------------------------------------------------- защита от копирования
   function inTest() { return !$('scr-test').hidden; }
+  function inTask() { return !$('scr-tour2').hidden && !$('t2open').hidden; }
+  function inGuard() { return inTest() || inTask(); }
+  function fillWatermark(id) {
+    var wm = esc(S.profile.fio + ' · ' + S.profile.school);
+    $(id).innerHTML = new Array(40).join('<span>' + wm + '</span>');
+  }
   ['copy', 'cut', 'paste', 'contextmenu', 'selectstart', 'dragstart'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {
-      if (!inTest()) return;
+      if (!inGuard()) return;
       e.preventDefault();
       if (ev === 'copy' || ev === 'cut' || ev === 'contextmenu') toast(t('noCopy'), 1500);
     });
   });
   document.addEventListener('keydown', function (e) {
-    if (!inTest()) return;
+    if (!inGuard()) return;
     var k = (e.key || '').toLowerCase();
     if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 'p', 's', 'u', 'v'].indexOf(k) >= 0 ||
         k === 'f12' || k === 'printscreen' || ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].indexOf(k) >= 0)) {
@@ -771,7 +819,7 @@
     }
   });
   document.addEventListener('keyup', function (e) {
-    if (!inTest()) return;
+    if (!inGuard()) return;
     var k = (e.key || '').toLowerCase();
     if (k === 'printscreen') {
       if (navigator.clipboard) { try { navigator.clipboard.writeText(''); } catch (x) { } }
@@ -787,7 +835,7 @@
     if (!FS_OK || isFull()) return;
     var el = document.documentElement;
     // если браузер не даёт полный экран — не блокируем ученика, тест идёт в обычном окне
-    var fail = function () { FS_OK = false; if (inTest() && !$('shield').hidden && document.hasFocus()) $('shield').hidden = true; };
+    var fail = function () { FS_OK = false; if (inGuard() && !$('shield').hidden && document.hasFocus()) $('shield').hidden = true; };
     try {
       var p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen();
       if (p && p.catch) p.catch(fail);
@@ -798,26 +846,42 @@
     try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { }
   }
   function countLeave() {
-    if (!S.attempt || S.attempt.finished) return;
     var n = Date.now();
+    if (inTask()) { // 2 тур: свой счётчик, отправляем на сервер
+      if (countLeave.last && n - countLeave.last < 1500) return;
+      countLeave.last = n;
+      S.t2leaves = (S.t2leaves || 0) + 1; persist(); t2send(false);
+      return;
+    }
+    if (!S.attempt || S.attempt.finished) return;
     if (countLeave.last && n - countLeave.last < 1500) return; // одно нарушение — один раз
     countLeave.last = n;
     S.attempt.leaves = (S.attempt.leaves || 0) + 1; persist(); dirty = true;
   }
+  // уходы во 2 туре и «Завершить работу» — на сервер (лист «Результаты_1_тур»)
+  function t2send(finish) {
+    if (PREVIEW) return;
+    clearTimeout(t2send.timer);
+    var go = function () {
+      API.call('t2save', { profile: S.profile, leaves: S.t2leaves || 0, finish: !!(finish || S.t2done) }, { tries: 3 }).catch(function () { });
+    };
+    if (finish) go(); else t2send.timer = setTimeout(go, 2000);
+  }
   // экран-заглушка: закрывает вопросы, когда ученик уходит со страницы, нажимает Win / PrintScreen
   // или выходит из полноэкранного режима — так на скриншоте вопросов не будет
   function shieldOn(leave) {
-    if (!inTest()) return;
+    if (!inGuard()) return;
     if (leave) countLeave();
     var needFs = FS_OK && !isFull();
-    $('shieldText').textContent = t(needFs ? 'shieldFs' : 'shieldBack');
-    $('btnShield').textContent = t(needFs ? 'shieldFsBtn' : 'shieldBtn');
+    var sfx = inTask() ? '2' : '';
+    $('shieldText').textContent = t((needFs ? 'shieldFs' : 'shieldBack') + sfx);
+    $('btnShield').textContent = t((needFs ? 'shieldFsBtn' : 'shieldBtn') + sfx);
     $('shield').hidden = false;
   }
   function shieldOff() {
     if (FS_OK && !isFull()) { shieldOn(false); return; }
     $('shield').hidden = true;
-    tick();
+    if (inTest()) tick();
   }
   $('btnShield').addEventListener('click', function () {
     enterFull();
@@ -826,21 +890,26 @@
       shieldOff();
     }, 1000);
   });
-  window.addEventListener('blur', function () { if (inTest()) shieldOn(true); });
-  window.addEventListener('focus', function () { if (inTest() && !$('shield').hidden) toast(t('leaveWarn'), 4000); });
+  window.addEventListener('blur', function () {
+    if (inTest()) { shieldOn(true); return; }
+    // во 2 туре клик по документу задания (iframe) — тоже «blur», это не уход со страницы
+    if (inTask()) setTimeout(function () { if (document.activeElement !== $('taskFrame') && !document.hasFocus()) shieldOn(true); }, 0);
+  });
+  window.addEventListener('focus', function () { if (inGuard() && !$('shield').hidden) toast(t('leaveWarn'), 4000); });
   document.addEventListener('visibilitychange', function () {
+    if (inTask()) { if (document.hidden) shieldOn(true); return; }
     if (!inTest() || !S.attempt) return;
     if (document.hidden) shieldOn(true); else tick();
   });
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
     document.addEventListener(ev, function () {
-      if (!inTest()) return;
+      if (!inGuard()) return;
       if (!isFull()) shieldOn(true); else if (document.hasFocus()) $('shield').hidden = true;
     });
   });
   // клавиша Windows (Win+Shift+S — «Ножницы»): сразу прячем вопросы
   document.addEventListener('keydown', function (e) {
-    if (inTest() && (e.key === 'Meta' || e.key === 'OS' || e.metaKey)) shieldOn(true);
+    if (inGuard() && (e.key === 'Meta' || e.key === 'OS' || e.metaKey)) shieldOn(true);
   }, true);
   window.addEventListener('beforeunload', function (e) {
     if (inTest() && dirty) { e.preventDefault(); e.returnValue = ''; }
@@ -871,19 +940,20 @@
     var w = config.windows;
     // если часы сервера чуть отстали — всё равно закрываем задание по нашему таймеру
     if (res.state === 'open' && API.now() > w.t2end) res.state = 'upload';
+    // ученик нажал «Завершить работу» — задание больше не показываем
+    if (S.t2done && (res.state === 'open' || res.state === 'upload')) res.state = 'done';
+    if (res.state === 'done') S.t2done = true;
+    $('btnT2Finish').hidden = res.state !== 'open';
+    $('btnT2Back').hidden = res.state === 'open';
     $('t2locked').hidden = res.state !== 'tour1';
     $('t2wait').hidden = res.state !== 'wait';
     $('t2open').hidden = res.state !== 'open';
-    $('t2ended').hidden = res.state !== 'upload';
-    $('t2ended').textContent = t('t2ended', { t: hhmm(w.t2upload) });
+    $('t2ended').hidden = res.state !== 'upload' && res.state !== 'done';
+    $('t2ended').textContent = t(res.state === 'done' ? 't2doneMsg' : 't2ended', { t: hhmm(w.t2upload) });
     $('t2closed').hidden = res.state !== 'closed';
-    $('uploadCard').hidden = res.state !== 'open' && res.state !== 'upload';
+    $('uploadCard').hidden = res.state !== 'open' && res.state !== 'upload' && res.state !== 'done';
     $('upDeadline').textContent = t('upUntil', { t: hhmm(w.t2upload) });
-    if (res.state !== 'open') {
-      // задание убираем со страницы полностью
-      $('taskFrame').removeAttribute('src'); $('taskFrame').src = 'about:blank';
-      $('taskName').textContent = '';
-    }
+    if (res.state !== 'open') closeTask();
     clearInterval(tour2.timer);
     $('timerBox').hidden = true;
     if (res.state === 'wait') {
@@ -899,8 +969,12 @@
       $('taskFrame').hidden = !!res.taskMissing;
       if (res.taskUrl && $('taskFrame').getAttribute('src') !== res.taskUrl) $('taskFrame').src = res.taskUrl;
       $('taskName').textContent = res.taskName || '';
+      // как в 1 туре: полный экран, водяной знак, уходы фиксируются
+      fillWatermark('watermark2');
+      if (FS_OK && !isFull()) setTimeout(function () { if (inTask() && !isFull()) shieldOn(false); }, 600);
     }
-    if (res.state === 'open' || res.state === 'upload') {
+    if (res.state === 'open' || res.state === 'upload' || res.state === 'done') {
+      if (res.state === 'done') res.state = 'upload';
       // в конце тура закрыть задание, в конце приёма — закрыть загрузку
       var stage = res.state;
       var t2tick = function () {
@@ -924,6 +998,13 @@
       t2tick(); tour2.timer = setInterval(t2tick, 1000);
     }
     showUploads(res.uploads);
+  }
+  function closeTask() {
+    // задание убираем со страницы полностью
+    $('t2open').hidden = true;
+    $('taskFrame').removeAttribute('src'); $('taskFrame').src = 'about:blank';
+    $('taskName').textContent = '';
+    $('btnT2Finish').hidden = true; $('btnT2Back').hidden = false;
   }
   function showUploads(list) {
     list = list || [];

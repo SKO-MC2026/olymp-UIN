@@ -16,7 +16,19 @@
   });
   // ---------------------------------------------------------- поиск ФИО жюри (с первой буквы)
   (function () {
-    var inp = $('loginForm').fio, list = $('juryList'), timer = null, items = [], active = -1, seq = 0, cache = {};
+    var inp = $('loginForm').fio, list = $('juryList'), timer = null, items = [], active = -1, seq = 0, cache = {}, all = null;
+    // весь список жюри один раз — дальше поиск мгновенный
+    API.call('juryFind', { all: true }).then(function (r) { if (r && r.ok) all = r.items; }).catch(function () { });
+    function nameNorm(s) {
+      return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-яәғқңөұүһі ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function localFind(q) {
+      var words = nameNorm(q).split(' ').filter(Boolean);
+      return all.filter(function (j) {
+        var n = ' ' + nameNorm(j.fio);
+        return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
+      }).slice(0, 12);
+    }
     function close() { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; }
     function draw() {
       if (!items.length) { list.innerHTML = '<li class="s-none">Не найдено — проверьте фамилию</li>'; }
@@ -45,6 +57,7 @@
       clearTimeout(timer);
       var q = inp.value.trim();
       if (!q) { seq++; close(); return; }
+      if (all) { seq++; items = localFind(q); active = items.length ? 0 : -1; draw(); return; }
       timer = setTimeout(function () { search(q); }, 250);
     });
     inp.addEventListener('keydown', function (e) {
@@ -126,13 +139,13 @@
     var sent = !!data.sent;
     var rows = data.results.filter(match).sort(byClass);
     $('t1').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Правильно</th>' +
-      '<th>Неправильно</th><th>Без ответа</th><th>Процент</th><th>Статус</th><th>Уходы</th></tr></thead><tbody>' +
+      '<th>Неправильно</th><th>Без ответа</th><th>Баллы 1 тура</th><th>Статус</th><th>Уходы</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (r, i) {
         var st = r['Статус'], cls = st === 'завершён' ? 'st-ok' : st === 'идёт тест' ? 'st-run' : 'st-late';
         return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(r['ФИО']) + '</td><td>' + esc(r['Район']) + '</td><td>' + esc(r['Школа']) +
           '</td><td class="num">' + esc(r['Класс']) + '</td><td>' + esc(r['Язык']) + '</td><td class="num"><b>' + esc(r['Правильно']) +
           '</b> / ' + esc(r['Всего']) + '</td><td class="num">' + esc(r['Неправильно']) + '</td><td class="num">' + esc(r['Без ответа']) +
-          '</td><td class="num">' + esc(r['Процент']) + '%</td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + esc(r['Уходы со страницы']) + '</td></tr>';
+          '</td><td class="num"><b>' + esc(r['Правильно']) + '</b></td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + esc(r['Уходы со страницы']) + '</td></tr>';
       }).join('') : '<tr><td colspan="12" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
 
     var ws = works().filter(function (w) { return match(w.r); });
