@@ -4,6 +4,7 @@
   var CFG = window.OLYMP_CONFIG || {};
   // ?preview — предпросмотр для организатора: по паролю, в любое время, ничего не записывается
   var PREVIEW = /[?&]preview(=|&|$)/.test(location.search);
+  var PREVIEW_JURY = /[?&]preview=jury/.test(location.search); // из jury.html: вход по ФИО и паролю жюри
   // олимпиада — только на компьютере или ноутбуке (телефоны и планшеты не пускаем)
   var MOBILE = (function () {
     var ua = navigator.userAgent || '';
@@ -36,16 +37,15 @@
       okBtn: 'Понятно',
       rules1: [
         'Тест состоит из {n} вопросов, у каждого один правильный ответ.',
-        'Время: с {a} до {b} ({m} минут). Таймер показан вверху экрана.',
-        'Вопросы и варианты ответов у каждого участника идут в своём порядке.',
+        'Время выполнения: {m} минут. Начало – {a}, завершение – {b}.',
         'Можно возвращаться к любому вопросу и менять ответ до окончания времени.',
-        'Ответы сохраняются автоматически. Когда время закончится, тест закроется сам — всё, что вы успели отметить, будет засчитано.',
-        'Не закрывайте и не обновляйте страницу и не переключайтесь на другие вкладки — уходы со страницы фиксируются.'
+        'Когда время закончится, тест завершится автоматически. На экране будет отображен таймер обратного отсчета.',
+        'Не закрывайте и не обновляйте страницу и не переключайтесь на другие вкладки – все эти действия фиксируются.'
       ],
       rules2: [
-        'В {a} здесь откроется задание 2 тура.',
-        'Решайте задания на листах А4. На каждом листе напишите ФИО, класс и школу.',
-        'До {b} отсканируйте все листы в ОДИН PDF-файл и загрузите его на этой странице (приём до {c}).'
+        'Время выполнения: {d}. Начало – {a}, завершение – {b}.',
+        'Выполнять на Бланках ответов ручкой с синей пастой.',
+        'Бланки ответов обязательно заполнить (ФИ, предмет, класс), пронумеровать и сдать наблюдателю для сканирования и загрузки работы.'
       ],
       uploadTitle: 'Загрузка работы (PDF)',
       uploadRules: ['Один PDF-файл со всеми листами, не больше {mb} МБ.', 'Если загрузили не тот файл — загрузите заново, учитывается последний.'],
@@ -91,16 +91,15 @@
       okBtn: 'Түсінікті',
       rules1: [
         'Тест {n} сұрақтан тұрады, әр сұрақтың бір ғана дұрыс жауабы бар.',
-        'Уақыты: {a}-ден {b}-ге дейін ({m} минут). Таймер экранның жоғарғы жағында көрсетіледі.',
-        'Әр қатысушыда сұрақтар мен жауап нұсқаларының реті әртүрлі.',
-        'Кез келген сұраққа қайта оралып, уақыт біткенше жауапты өзгертуге болады.',
-        'Жауаптар автоматты түрде сақталады. Уақыт біткенде тест өзі жабылады — үлгерген жауаптарыңыз есептеледі.',
-        'Бетті жаппаңыз, жаңартпаңыз және басқа беттерге ауыспаңыз — беттен шығу тіркеледі.'
+        'Орындау уақыты: {m} минут. Басталуы – {a}, аяқталуы – {b}.',
+        'Уақыт аяқталғанға дейін кез келген сұраққа қайта оралып, жауапты өзгертуге болады.',
+        'Уақыт аяқталғанда тест автоматты түрде аяқталады. Экранда кері санақ таймері көрсетіледі.',
+        'Бетті жаппаңыз, жаңартпаңыз және басқа беттерге ауыспаңыз – бұл әрекеттердің барлығы тіркеледі.'
       ],
       rules2: [
-        '{a}-де осы жерде 2-турдың тапсырмасы ашылады.',
-        'Тапсырмаларды А4 парағына орындаңыз. Әр параққа аты-жөніңізді, сыныбыңызды және мектебіңізді жазыңыз.',
-        '{b}-ге дейін барлық парақтарды БІР PDF файлға сканерлеп, осы бетке жүктеңіз (қабылдау {c}-ге дейін).'
+        'Орындау уақыты: {d}. Басталуы – {a}, аяқталуы – {b}.',
+        'Жұмысты Жауап парақтарына көк сиялы қаламмен орындаңыз.',
+        'Жауап парақтарын міндетті түрде толтырыңыз (аты-жөні, пәні, сыныбы), нөмірлеңіз және жұмысты сканерлеп жүктеу үшін бақылаушыға тапсырыңыз.'
       ],
       uploadTitle: 'Жұмысты жүктеу (PDF)',
       uploadRules: ['Барлық парақтар бір PDF файлда, көлемі {mb} МБ-тан аспауы керек.', 'Қате файл жүктесеңіз — қайта жүктеңіз, соңғысы есептеледі.'],
@@ -207,12 +206,16 @@
   }
   var WARN_MS = 10 * 60000;
 
-  // инструкция всегда на двух языках: сначала казахский, потом русский
-  function rulesBoth(key, fill) {
-    return ['kaz', 'rus'].map(function (l) {
-      return '<li class="rl-head">' + (l === 'kaz' ? 'Қазақ тілінде' : 'На русском языке') + '</li>' +
-        T[l][key].map(function (r) { return '<li>' + esc(fill(r)) + '</li>'; }).join('');
-    }).join('');
+  // «60 минут / 1 час», «90 минут»
+  function t2dur(ms) {
+    var m = Math.round(ms / 60000), h = m / 60, kz = lang() === 'kaz';
+    if (m <= 0) return '';
+    if (m % 60) return m + ' минут';
+    return m + ' минут / ' + h + (kz ? ' сағат' : h === 1 ? ' час' : h < 5 ? ' часа' : ' часов');
+  }
+  // после регистрации инструкция — на языке, который ученик выбрал
+  function rulesOne(key, fill) {
+    return t(key).map(function (r) { return '<li>' + esc(fill(r)) + '</li>'; }).join('');
   }
 
   function applyTexts() {
@@ -277,10 +280,15 @@
   function setupPreviewForm() {
     var f = $('regForm');
     $('demoBadge').textContent = 'ПРЕДПРОСМОТР';
-    $('scr-register').querySelector('h1').innerHTML = 'Предпросмотр теста <span class="sub">Для жюри и организатора · ответы никуда не записываются</span>';
     [f.fio, f.district, f.school].forEach(function (el) { el.closest('label').hidden = true; });
     f.fio.value = 'Предпросмотр'; f.district.value = '-'; f.school.value = '-';
     $('pwWrap').hidden = false;
+    if (!PREVIEW_JURY) { // организатор — как раньше: только пароль, все предметы
+      $('scr-register').querySelector('h1').innerHTML = 'Предпросмотр теста <span class="sub">Только для организатора · ответы никуда не записываются</span>';
+      $('jfioWrap').hidden = true; $('btnPvLogin').hidden = true; $('pwLabel').textContent = 'Пароль организатора';
+      return;
+    }
+    $('scr-register').querySelector('h1').innerHTML = 'Предпросмотр теста <span class="sub">Для жюри · только свой предмет · ответы никуда не записываются</span>';
     // пока не вошли — класс, предмет и язык выбрать нельзя
     if (!pvAuth) {
       [f.cls, f.subject, f.lang].forEach(function (el) { el.disabled = true; });
@@ -302,10 +310,8 @@
       if (!res.ok) { showRegError(fio ? 'Неверное ФИО или пароль жюри' : 'Неверный пароль организатора'); return; }
       showRegError('');
       pvAuth = { fio: fio, password: pw };
-      // оставить в списках только разрешённое
+      // в списке предметов — только свой; класс и язык — любые
       [].forEach.call(f.subject.options, function (o) { if (o.value) o.hidden = o.disabled = res.subjects.indexOf(o.value) < 0; });
-      [].forEach.call(f.cls.options, function (o) { if (o.value) o.hidden = o.disabled = !!(res.classes.length && res.classes.indexOf(o.value) < 0); });
-      [].forEach.call(f.lang.options, function (o) { if (o.value) o.hidden = o.disabled = !!(res.lang && o.value !== res.lang); });
       [f.cls, f.subject, f.lang].forEach(function (el) {
         el.disabled = false;
         var ok = [].filter.call(el.options, function (o) { return o.value && !o.disabled; });
@@ -353,6 +359,7 @@
     inp.addEventListener('blur', function () { setTimeout(close, 150); });
   }
   async function previewLogin(p) {
+    if (!PREVIEW_JURY) pvAuth = { fio: '', password: $('regForm').pw.value };
     if (!pvAuth) { showRegError('Сначала войдите'); return; }
     loading(true);
     var res;
@@ -360,7 +367,7 @@
     catch (e) { loading(false); showRegError(T.rus.errNet); return; }
     loading(false);
     if (!res.ok) {
-      showRegError(res.error === 'password' ? 'Неверное ФИО или пароль' : res.error === 'subject' ? 'Этот предмет / класс / язык вам недоступен' : T.rus.errNet);
+      showRegError(res.error === 'password' ? (PREVIEW_JURY ? 'Неверное ФИО или пароль' : 'Неверный пароль организатора') : res.error === 'subject' ? 'Этот предмет / класс / язык вам недоступен' : T.rus.errNet);
       return;
     }
     if (res.noTest && !res.taskUrl) { showRegError(T.rus.errNoTest); return; }
@@ -414,7 +421,7 @@
     function close() { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; }
     function render(q) {
       if (!items.length) {
-        list.innerHTML = '<li class="s-none">Нет в списке — заполните поля вручную<br>Тізімде жоқ — өрістерді өзіңіз толтырыңыз</li>';
+        list.innerHTML = '<li class="s-none">Тізімде жоқ — өрістерді өзіңіз толтырыңыз<br>Нет в списке — заполните поля вручную</li>';
       } else {
         list.innerHTML = items.map(function (p, i) {
           var meta = [p.school, p.district, p.cls ? p.cls + ' кл.' : '', p.subject ? SUBJ[p.subject] : '',
@@ -435,8 +442,8 @@
       setField(f.district, p.district); setField(f.school, p.school); setField(f.cls, p.cls);
       setField(f.subject, p.subject); setField(f.lang, p.lang);
       close();
-      hint.textContent = 'Данные заполнены из списка. Проверьте; если что-то неверно — исправьте. / ' +
-        'Деректер тізімнен толтырылды. Тексеріңіз; қате болса — түзетіңіз.';
+      hint.textContent = 'Деректер тізімнен толтырылды. Тексеріңіз; қате болса — түзетіңіз. / ' +
+        'Данные заполнены из списка. Проверьте; если что-то неверно — исправьте.';
       hint.hidden = false;
       var next = [f.cls, f.subject, f.lang].filter(function (el) { return !el.value; })[0];
       if (next) next.focus();
@@ -497,7 +504,7 @@
       cls: f.cls.value, subject: f.subject.value, lang: f.lang.value
     };
     if (!p.fio || !p.district || !p.school || !p.cls || !p.subject || !p.lang) {
-      showRegError(T.rus.fillAll + ' / ' + T.kaz.fillAll); return;
+      showRegError(T.kaz.fillAll + ' / ' + T.rus.fillAll); return;
     }
     var avail = (config && config.available) || [];
     if (avail.length && !avail.some(function (a) { return a.cls === p.cls && a.subject === p.subject && a.lang === p.lang; })) {
@@ -519,11 +526,11 @@
       (p.lang === 'kaz' ? 'қазақ тілі' : 'русский язык') + ' · ' + p.school + ', ' + p.district;
     $('t1time').textContent = hhmm(w.t1start) + '–' + hhmm(w.t1end);
     $('t2time').textContent = hhmm(w.t2start) + '–' + hhmm(w.t2end);
-    $('t1rules').innerHTML = rulesBoth('rules1', function (r) {
+    $('t1rules').innerHTML = rulesOne('rules1', function (r) {
       return r.replace('{n}', 20).replace('{a}', hhmm(w.t1start)).replace('{b}', hhmm(w.t1end)).replace('{m}', config.minutes || 30);
     });
-    $('t2rules').innerHTML = rulesBoth('rules2', function (r) {
-      return r.replace('{a}', hhmm(w.t2start)).replace('{b}', hhmm(w.t2end)).replace('{c}', hhmm(w.t2upload));
+    $('t2rules').innerHTML = rulesOne('rules2', function (r) {
+      return r.replace('{a}', hhmm(w.t2start)).replace('{b}', hhmm(w.t2end)).replace('{c}', hhmm(w.t2upload)).replace('{d}', t2dur(w.t2end - w.t2start));
     });
     show('lobby');
     lobbyTick();
@@ -845,7 +852,7 @@
     clearInterval(tickTimer);
     applyTexts();
     show('tour2');
-    $('uploadRules').innerHTML = rulesBoth('uploadRules', function (r) { return r.replace('{mb}', CFG.MAX_PDF_MB || 20); });
+    $('uploadRules').innerHTML = rulesOne('uploadRules', function (r) { return r.replace('{mb}', CFG.MAX_PDF_MB || 20); });
     await tour2Refresh();
   }
   function previewTour2() {

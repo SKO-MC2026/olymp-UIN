@@ -374,12 +374,11 @@ function apiPreview_(req) {
     if (!j) return { ok: false, error: 'password' };
   }
   if (req.check) {
-    return { ok: true, admin: isAdmin, fio: j ? j.fio : '', subjects: j ? j.subjects : Object.keys(SUBJECT_NAMES),
-      classes: j ? j.classes : [], lang: j ? (j.lang === 'каз' ? 'kaz' : j.lang === 'рус' ? 'rus' : '') : '' };
+    return { ok: true, admin: isAdmin, fio: j ? j.fio : '', subjects: j ? j.subjects : Object.keys(SUBJECT_NAMES) };
   }
   var p = cleanProfile_(Object.assign({ fio: 'Организатор', district: '-', school: '-' }, req.profile || {}));
   if (!p) return { ok: false, error: 'profile' };
-  if (j && !juryOwns_(j, { 'Предмет': p.subject, 'Класс': p.cls, 'Язык': p.lang === 'kaz' ? 'каз' : 'рус' })) {
+  if (j && j.subjects.indexOf(p.subject) < 0) { // жюри — только свой предмет (класс и язык любые)
     return { ok: false, error: 'subject' };
   }
   var test = loadTest_(p.cls, p.subject, p.lang);

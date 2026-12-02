@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Олимпиада «У истоков наук»</title>
-  <link rel="stylesheet" href="css/style.css?v=20261202g">
+  <link rel="stylesheet" href="css/style.css?v=20261202i">
 </head>
 <body>
   <header class="topbar">
@@ -20,19 +20,19 @@
     <!-- 0. Сайт ещё закрыт: обратный отсчёт до дня олимпиады -->
     <section id="scr-mobile" class="screen card narrow center" hidden>
       <div class="big-icon lock">💻</div>
-      <h1>Олимпиада проходит только на компьютере или ноутбуке
-        <span class="sub">Олимпиада тек компьютерде немесе ноутбукта өтеді</span></h1>
-      <p class="muted">С телефона или планшета войти нельзя. Откройте этот адрес на компьютере.<br>
-        Телефоннан немесе планшеттен кіруге болмайды. Осы мекенжайды компьютерде ашыңыз.</p>
+      <h1>Олимпиада тек компьютерде немесе ноутбукта өтеді
+        <span class="sub">Олимпиада проходит только на компьютере или ноутбуке</span></h1>
+      <p class="muted">Телефоннан немесе планшеттен кіруге болмайды. Осы мекенжайды компьютерде ашыңыз.<br>
+        С телефона или планшета войти нельзя. Откройте этот адрес на компьютере.</p>
     </section>
     <section id="scr-closed" class="screen card narrow center" hidden>
       <div class="big-icon lock">🔒</div>
-      <h1>Доступ откроется <span id="openDateRu"></span>
-        <span class="sub">Қолжетімділік <span id="openDateKz"></span> ашылады</span></h1>
-      <p class="muted">До открытия осталось / Ашылуына қалды:</p>
+      <h1>Қолжетімділік <span id="openDateKz"></span> ашылады
+        <span class="sub">Доступ откроется <span id="openDateRu"></span></span></h1>
+      <p class="muted">Ашылуына қалды / До открытия осталось:</p>
       <div class="count-boxes" id="openCount">
-        <div><b id="cdD">0</b><span>дней<br>күн</span></div>
-        <div><b id="cdH">00</b><span>часов<br>сағат</span></div>
+        <div><b id="cdD">0</b><span>күн<br>дней</span></div>
+        <div><b id="cdH">00</b><span>сағат<br>часов</span></div>
         <div><b id="cdM">00</b><span>минут<br>минут</span></div>
         <div><b id="cdS">00</b><span>секунд<br>секунд</span></div>
       </div>
@@ -41,29 +41,29 @@
 
     <!-- 1. Регистрация -->
     <section id="scr-register" class="screen card narrow" hidden>
-      <h1>Регистрация участника <span class="sub">Қатысушыны тіркеу</span></h1>
+      <h1>Қатысушыны тіркеу <span class="sub">Регистрация участника</span></h1>
       <form id="regForm" autocomplete="off" novalidate>
-        <label class="fio-wrap">ФИО <span class="kz">/ Аты-жөні</span>
-          <input name="fio" required maxlength="120" placeholder="Начните вводить фамилию / Тегіңізді жаза бастаңыз"
+        <label class="fio-wrap">Аты-жөні <span class="kz">/ ФИО</span>
+          <input name="fio" required maxlength="120" placeholder="Тегіңізді жаза бастаңыз / Начните вводить фамилию"
             role="combobox" aria-autocomplete="list" aria-controls="fioList" aria-expanded="false">
           <ul id="fioList" class="suggest" role="listbox" hidden></ul>
         </label>
         <p id="fioHint" class="fio-hint" hidden></p>
-        <label>Район <span class="kz">/ Аудан</span>
+        <label>Аудан <span class="kz">/ Район</span>
           <input name="district" required maxlength="100" list="districtList">
           <datalist id="districtList"></datalist>
         </label>
-        <label>Школа <span class="kz">/ Мектеп</span>
+        <label>Мектеп <span class="kz">/ Школа</span>
           <input name="school" required maxlength="150" list="schoolList">
           <datalist id="schoolList"></datalist>
         </label>
         <div class="row3">
-          <label>Класс <span class="kz">/ Сынып</span>
+          <label>Сынып <span class="kz">/ Класс</span>
             <select name="cls" required>
               <option value="">—</option><option>7</option><option>8</option><option>9</option>
             </select>
           </label>
-          <label>Предмет <span class="kz">/ Пән</span>
+          <label>Пән <span class="kz">/ Предмет</span>
             <select name="subject" required>
               <option value="">—</option>
               <option value="math">Математика</option>
@@ -74,7 +74,7 @@
               <option value="geography">География</option>
             </select>
           </label>
-          <label>Язык теста <span class="kz">/ Тест тілі</span>
+          <label>Тест тілі <span class="kz">/ Язык теста</span>
             <select name="lang" required>
               <option value="">—</option>
               <option value="kaz">Қазақ тілі</option>
@@ -83,18 +83,18 @@
           </label>
         </div>
         <div id="pwWrap" hidden>
-          <label class="fio-wrap">ФИО жюри <span class="kz">(организатору — оставить пустым)</span>
+          <label class="fio-wrap" id="jfioWrap">ФИО жюри
             <input name="jfio" autocomplete="off" placeholder="Начните вводить фамилию">
             <ul id="pvList" class="suggest" role="listbox" hidden></ul>
           </label>
-          <label>Пароль
+          <label><span id="pwLabel">Пароль</span>
             <input name="pw" type="password" autocomplete="current-password">
           </label>
           <button class="btn" type="button" id="btnPvLogin">Войти</button>
           <p id="pvWho" class="hint ok" hidden></p>
         </div>
         <p id="regError" class="error" hidden></p>
-        <button class="btn primary big" type="submit">Продолжить <span class="kz">/ Жалғастыру</span></button>
+        <button class="btn primary big" type="submit">Жалғастыру <span class="kz">/ Продолжить</span></button>
       </form>
     </section>
 
@@ -227,9 +227,9 @@
   </div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/config.js?v=20261202g"></script>
-  <script src="js/demo-data.js?v=20261202g"></script>
-  <script src="js/api.js?v=20261202g"></script>
-  <script src="js/app.js?v=20261202g"></script>
+  <script src="js/config.js?v=20261202i"></script>
+  <script src="js/demo-data.js?v=20261202i"></script>
+  <script src="js/api.js?v=20261202i"></script>
+  <script src="js/app.js?v=20261202i"></script>
 </body>
 </html>
