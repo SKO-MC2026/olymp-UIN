@@ -2,7 +2,9 @@
 (function () {
   'use strict';
   var CFG = window.OLYMP_CONFIG || {};
-  var STORE_KEY = 'olymp.v1';
+  // ?preview — предпросмотр для организатора: по паролю, в любое время, ничего не записывается
+  var PREVIEW = /[?&]preview(=|&|$)/.test(location.search);
+  var STORE_KEY = PREVIEW ? 'olymp.preview' : 'olymp.v1';
   var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика',
     chemistry: 'Химия', biology: 'Биология', geography: 'География' };
   var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -226,7 +228,8 @@
 
   // ---------------------------------------------------------------- старт
   async function init() {
-    $('demoBadge').hidden = !API.isDemo;
+    $('demoBadge').hidden = !API.isDemo && !PREVIEW;
+    if (PREVIEW) setupPreviewForm();
     applyTexts();
     loading(true);
     try {
@@ -235,11 +238,41 @@
       loading(false); show('register'); showRegError(T.rus.errNet + ' / ' + T.kaz.errNet); return;
     }
     loading(false);
-    if (config.windows && config.windows.open && API.now() < config.windows.open) { closedScreen(); return; }
+    if (PREVIEW) {
+      if (!S.profile || !S.preview) { S = {}; show('register'); return; }
+      config.windows = S.pwin;
+    } else if (config.windows && config.windows.open && API.now() < config.windows.open) { closedScreen(); return; }
     fillDistricts();
     if (!S.profile) { show('register'); return; }
     if (S.attempt && !S.attempt.finished) { startTest(true); return; }
     lobby();
+  }
+
+  // ---------------------------------------------------------------- предпросмотр организатора
+  function setupPreviewForm() {
+    var f = $('regForm');
+    $('demoBadge').textContent = 'ПРЕДПРОСМОТР';
+    $('scr-register').querySelector('h1').innerHTML = 'Предпросмотр теста <span class="sub">Только для организатора · ответы никуда не записываются</span>';
+    [f.fio, f.district, f.school].forEach(function (el) { el.closest('label').hidden = true; });
+    f.fio.value = 'Организатор (предпросмотр)'; f.district.value = '-'; f.school.value = '-';
+    $('pwWrap').hidden = false;
+  }
+  async function previewLogin(p, pw) {
+    loading(true);
+    var res;
+    try { res = await API.call('preview', { password: pw, profile: p }); }
+    catch (e) { loading(false); showRegError(T.rus.errNet); return; }
+    loading(false);
+    if (!res.ok) { showRegError(res.error === 'password' ? 'Неверный пароль организатора' : T.rus.errNet); return; }
+    if (res.noTest && !res.taskUrl) { showRegError(T.rus.errNoTest); return; }
+    // своё «время туров», начиная с этой минуты (длительности — как в настройках)
+    var real = config.windows, n = API.now(), m = (res.minutes || 30) * 60000;
+    var t2len = real.t2end - real.t2start || 3600000, uplen = real.t2upload - real.t2end || 600000;
+    S = { profile: p, preview: res, pwin: { date: 'предпросмотр', open: 0, t1start: n - 1000, t1end: n + m,
+      t2start: n - 1000, t2end: n + t2len, t2upload: n + t2len + uplen } };
+    persist();
+    config.windows = S.pwin;
+    applyTexts(); lobby();
   }
 
   // ---------------------------------------------------------------- сайт ещё закрыт
@@ -372,6 +405,7 @@
       showRegError(T[p.lang].errNoTest); return;
     }
     showRegError('');
+    if (PREVIEW) { previewLogin(p, f.pw.value); return; }
     S = { profile: p }; persist();
     applyTexts();
     lobby();
@@ -409,7 +443,7 @@
 
     var b2 = $('btnTour2'), s2 = $('t2status');
     // 2 тур доступен только после завершения 1 тура (сдал тест, вышло его время или 1 тур закончился у всех)
-    var done1 = (a && a.finished) || (a && a.deadline && n > a.deadline + 60000) || n > w.t1end + 60000;
+    var done1 = PREVIEW || (a && a.finished) || (a && a.deadline && n > a.deadline + 60000) || n > w.t1end + 60000;
     s2.className = 'hint';
     if (!done1 && n <= w.t2upload) { b2.disabled = true; s2.textContent = t('t2lockedS'); }
     else if (n < w.t2start) { b2.disabled = false; s2.className = 'hint ok'; s2.textContent = t('t2ready') + ' · ' + t('opensIn', { t: hhmm(w.t2start), d: dur(w.t2start - n) }); }
@@ -419,13 +453,13 @@
   }
 
   $('btnChange').addEventListener('click', async function () {
-    if (S.attempt && !S.attempt.finished && API.now() < (S.attempt.deadline || 0)) {
+    if (!PREVIEW && S.attempt && !S.attempt.finished && API.now() < (S.attempt.deadline || 0)) {
       // во время теста менять участника нельзя
       toast(t('openNow', { t: hhmm(S.attempt.deadline) })); return;
     }
     if (await confirmBox(t('confirmChange'), t('yes'), t('no'))) {
       S = {}; persist(); clearInterval(tickTimer);
-      $('regForm').reset(); applyTexts(); show('register');
+      $('regForm').reset(); if (PREVIEW) setupPreviewForm(); applyTexts(); show('register');
     }
   });
   $('btnStart').addEventListener('click', function () { startTest(false); });
@@ -439,7 +473,7 @@
     loading(true);
     var res;
     try {
-      res = await API.call('start', { profile: S.profile, id: S.attempt && S.attempt.id });
+      res = PREVIEW ? previewStart() : await API.call('start', { profile: S.profile, id: S.attempt && S.attempt.id });
     } catch (e) {
       loading(false); toast(t('errNet'), 5000); lobby(); return;
     }
@@ -543,9 +577,22 @@
     el.textContent = s === 'saving' ? t('saving') : s === 'saved' ? t('saved') : s === 'err' ? t('saveErr') : '';
   }
 
+  function previewStart() {
+    var pv = S.preview, a = S.attempt;
+    if (!pv.questions) return { ok: false, error: 'no_test' };
+    return { ok: true, id: 'preview', deadline: a && a.deadline || API.now() + (pv.minutes || 30) * 60000,
+      finished: !!(a && a.finished), answers: {}, questions: pv.questions };
+  }
   async function save(final) {
     var a = S.attempt;
     if (!a || (saving && !final)) return null;
+    if (PREVIEW) { // ничего не отправляем; в конце считаем результат по ключам
+      dirty = false; setSaveState('saved');
+      if (!final) return { ok: true };
+      var qs = S.preview.questions, c = 0;
+      qs.forEach(function (q) { if (a.answers[q.n] === q.answer) c++; });
+      return { ok: true, finished: true, score: { correct: c, total: qs.length, percent: Math.round(c / qs.length * 1000) / 10 } };
+    }
     saving = true; dirty = false;
     setSaveState('saving');
     try {
@@ -641,10 +688,15 @@
     $('uploadRules').innerHTML = t('uploadRules').map(function (r) { return '<li>' + esc(r.replace('{mb}', CFG.MAX_PDF_MB || 20)) + '</li>'; }).join('');
     await tour2Refresh();
   }
+  function previewTour2() {
+    var w = config.windows, n = API.now(), pv = S.preview;
+    var st = n <= w.t2end ? 'open' : n <= w.t2upload ? 'upload' : 'closed';
+    return { ok: true, windows: w, state: st, uploads: [], taskUrl: pv.taskUrl, taskName: pv.taskName, taskMissing: !pv.taskUrl };
+  }
   async function tour2Refresh() {
     loading(true);
     var res;
-    try { res = await API.call('tour2', { profile: S.profile }); }
+    try { res = PREVIEW ? previewTour2() : await API.call('tour2', { profile: S.profile }); }
     catch (e) { loading(false); toast(t('errNet'), 5000); return; }
     loading(false);
     if (!res.ok) { toast(t('errNet'), 5000); return; }
@@ -722,6 +774,7 @@
   });
   $('btnUpload').addEventListener('click', async function () {
     var f = $('pdfInput').files[0]; if (!f) return;
+    if (PREVIEW) { $('upMsg').className = 'hint ok'; $('upMsg').textContent = 'Предпросмотр: так ученик загружает PDF (файл не сохранён).'; return; }
     var msg = $('upMsg'), btn = this;
     btn.disabled = true; $('upProgress').hidden = false; msg.className = ''; msg.textContent = t('uploading');
     try {

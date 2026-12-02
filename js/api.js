@@ -128,6 +128,12 @@
           res = { ok: true, uploads: d.uploads.filter(function (u) { return u.key === Demo.pkey(req.profile); }) };
           break;
         }
+        case 'preview': {
+          if (req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
+          res = { ok: true, minutes: 30, questions: this.test(req.profile).questions,
+            taskUrl: 'demo-task.html', taskName: 'Демо-задание.pdf' };
+          break;
+        }
         case 'admin': {
           if (req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
           var test2 = this.test({});

@@ -150,7 +150,7 @@ function doPost(e) {
   try {
     var fn = {
       config: apiConfig_, start: apiStart_, save: apiSave_,
-      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_
+      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_
     }[req.action];
     if (!fn) return json_({ ok: false, error: 'unknown_action' });
     var res = fn(req);
@@ -342,6 +342,24 @@ function apiUpload_(req) {
 }
 
 /** Данные для admin.html (выгрузка в Excel). */
+/** Предпросмотр для организатора (по паролю): тест с ключами и задание 2 тура. Ничего не записывается. */
+function apiPreview_(req) {
+  if (String(req.password || '') !== String(getSetting_('Пароль_админа'))) return { ok: false, error: 'password' };
+  var p = cleanProfile_(Object.assign({ fio: 'Организатор', district: '-', school: '-' }, req.profile || {}));
+  if (!p) return { ok: false, error: 'profile' };
+  var test = loadTest_(p.cls, p.subject, p.lang);
+  var res = { ok: true, minutes: Number(getSetting_('Тур1_минут') || 30) };
+  if (test) {
+    res.questions = test.questions.map(function (q) {
+      return { n: q.n, stem: q.stem, options: q.options, fixedOrder: !!q.fixedOrder, answer: q.answer };
+    });
+  } else res.noTest = true;
+  var f = findTaskFile_(p.cls, p.subject, p.lang);
+  // доступ к файлу НЕ открываем: организатор — владелец и видит файл, если вошёл в свой Google-аккаунт
+  if (f) { res.taskUrl = 'https://drive.google.com/file/d/' + f.getId() + '/preview'; res.taskName = f.getName(); }
+  return res;
+}
+
 function apiAdmin_(req) {
   if (String(req.password || '') !== String(getSetting_('Пароль_админа'))) return { ok: false, error: 'password' };
   var sh = sheet_(SH_RESULTS);

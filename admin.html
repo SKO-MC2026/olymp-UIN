@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Результаты олимпиады</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261202b">
   <style>
     main { max-width: 1400px; }
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
@@ -52,6 +52,7 @@
           <button class="btn" id="btnRefresh">Обновить</button>
           <label style="display:flex;align-items:center;gap:6px;font-weight:500"><input type="checkbox" id="auto" style="width:auto;margin:0"> автообновление (30 с)</label>
           <button class="btn primary" id="btnExcel">⬇ Скачать Excel</button>
+          <a class="btn" href="index.html?preview" target="_blank" rel="noopener" title="Посмотреть тест и задание 2 тура глазами ученика. Ответы не записываются.">👁 Предпросмотр теста</a>
         </div>
         <div class="stats" id="stats"></div>
         <p class="muted" id="updated"></p>
@@ -69,9 +70,9 @@
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/demo-data.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/admin.js"></script>
+  <script src="js/config.js?v=20261202b"></script>
+  <script src="js/demo-data.js?v=20261202b"></script>
+  <script src="js/api.js?v=20261202b"></script>
+  <script src="js/admin.js?v=20261202b"></script>
 </body>
 </html>
