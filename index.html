@@ -17,6 +17,21 @@
   </header>
 
   <main id="app">
+    <!-- 0. Сайт ещё закрыт: обратный отсчёт до дня олимпиады -->
+    <section id="scr-closed" class="screen card narrow center" hidden>
+      <div class="big-icon lock">🔒</div>
+      <h1>Доступ откроется <span id="openDateRu"></span>
+        <span class="sub">Қолжетімділік <span id="openDateKz"></span> ашылады</span></h1>
+      <p class="muted">До открытия осталось / Ашылуына қалды:</p>
+      <div class="count-boxes" id="openCount">
+        <div><b id="cdD">0</b><span>дней<br>күн</span></div>
+        <div><b id="cdH">00</b><span>часов<br>сағат</span></div>
+        <div><b id="cdM">00</b><span>минут<br>минут</span></div>
+        <div><b id="cdS">00</b><span>секунд<br>секунд</span></div>
+      </div>
+      <p class="muted" id="openTours"></p>
+    </section>
+
     <!-- 1. Регистрация -->
     <section id="scr-register" class="screen card narrow" hidden>
       <h1>Регистрация участника <span class="sub">Қатысушыны тіркеу</span></h1>

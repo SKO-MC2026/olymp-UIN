@@ -131,7 +131,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function show(name) {
-    ['register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
+    ['closed', 'register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
     $('timerBox').hidden = name !== 'test';
     if (name !== 'tour2') clearInterval(tour2.timer);
     document.body.classList.toggle('in-test', name === 'test');
@@ -235,10 +235,33 @@
       loading(false); show('register'); showRegError(T.rus.errNet + ' / ' + T.kaz.errNet); return;
     }
     loading(false);
+    if (config.windows && config.windows.open && API.now() < config.windows.open) { closedScreen(); return; }
     fillDistricts();
     if (!S.profile) { show('register'); return; }
     if (S.attempt && !S.attempt.finished) { startTest(true); return; }
     lobby();
+  }
+
+  // ---------------------------------------------------------------- сайт ещё закрыт
+  var MONTHS_RU = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var MONTHS_KZ = ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'];
+  function closedScreen() {
+    var w = config.windows, d = new Date(w.open);
+    $('openDateRu').textContent = d.getDate() + ' ' + MONTHS_RU[d.getMonth()] + ' ' + d.getFullYear() + ' в ' + hhmm(w.open);
+    $('openDateKz').textContent = d.getFullYear() + ' жылғы ' + d.getDate() + ' ' + MONTHS_KZ[d.getMonth()] + ', ' + hhmm(w.open) + '-де';
+    $('openTours').innerHTML = '1 тур / 1-тур: ' + hhmm(w.t1start) + '–' + hhmm(w.t1end) +
+      ' &nbsp;·&nbsp; 2 тур / 2-тур: ' + hhmm(w.t2start) + '–' + hhmm(w.t2end);
+    show('closed');
+    var pad = function (x) { return String(x).padStart(2, '0'); };
+    var upd = function () {
+      var left = Math.max(0, w.open - API.now()), s = Math.floor(left / 1000);
+      $('cdD').textContent = Math.floor(s / 86400);
+      $('cdH').textContent = pad(Math.floor(s % 86400 / 3600));
+      $('cdM').textContent = pad(Math.floor(s % 3600 / 60));
+      $('cdS').textContent = pad(s % 60);
+      if (left <= 0) { clearInterval(tickTimer); setTimeout(function () { location.reload(); }, 1500 + Math.random() * 4000); }
+    };
+    upd(); clearInterval(tickTimer); tickTimer = setInterval(upd, 1000);
   }
 
   // ---------------------------------------------------------------- регистрация

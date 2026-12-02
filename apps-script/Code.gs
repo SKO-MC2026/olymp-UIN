@@ -27,6 +27,7 @@ var TOUR2_HEADERS = ['Время загрузки', 'ID', 'ФИО', 'Район'
 
 var DEFAULT_SETTINGS = [
   ['Дата', '', 'ГГГГ-ММ-ДД. Пусто = каждый день (удобно для репетиции)'],
+  ['Открытие_сайта', '08:00', 'В день олимпиады с этого времени открывается регистрация (до этого — обратный отсчёт)'],
   ['Тур1_начало', '10:00', 'С этого времени можно начать тест'],
   ['Тур1_конец', '10:30', 'В это время тест закрывается у всех'],
   ['Тур1_минут', '30', 'Длительность теста для одного ученика'],
@@ -69,6 +70,13 @@ function setup() {
     st.getRange(1, 1, 1, 3).setValues([['Параметр', 'Значение', 'Пояснение']]).setFontWeight('bold');
     st.getRange(2, 1, DEFAULT_SETTINGS.length, 3).setNumberFormat('@').setValues(DEFAULT_SETTINGS);
     st.setColumnWidth(1, 200); st.setColumnWidth(2, 160); st.setColumnWidth(3, 480);
+  } else {
+    // добавить новые параметры, которых ещё нет в таблице
+    var have = st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().map(function (r) { return r[0]; });
+    DEFAULT_SETTINGS.forEach(function (row) {
+      if (have.indexOf(row[0]) < 0) st.getRange(st.getLastRow() + 1, 1, 1, 3).setNumberFormat('@').setValues([row]);
+    });
+    _settings = null;
   }
 
   var rs = ss.getSheetByName(SH_RESULTS) || ss.insertSheet(SH_RESULTS);
@@ -461,7 +469,10 @@ function windows_() {
   var tz = 'Asia/Almaty';
   var dv = getSetting_('Дата');
   var date = dv instanceof Date ? Utilities.formatDate(dv, tz, 'yyyy-MM-dd') : String(dv || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var m = date.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/); // 07.12.2026
+  if (m) date = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  var fixed = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  if (!fixed) date = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   function t(name, def) {
     var v = getSetting_(name);
     if (v instanceof Date) v = Utilities.formatDate(v, tz, 'HH:mm');
@@ -470,6 +481,8 @@ function windows_() {
   }
   return {
     date: date,
+    // до этого момента сайт закрыт (только если указана Дата); 0 — открыт всегда
+    open: fixed ? Math.min(t('Открытие_сайта', '08:00'), t('Тур1_начало', '10:00')) : 0,
     t1start: t('Тур1_начало', '10:00'), t1end: t('Тур1_конец', '10:30'),
     t2start: t('Тур2_начало', '10:45'), t2end: t('Тур2_конец', '11:45'),
     t2upload: t('Тур2_загрузка_до', '11:55')
@@ -593,6 +606,7 @@ function peopleSheet_() {
 
 /** Поиск участника по части ФИО (с первой буквы), до 15 совпадений. */
 function apiFind_(req) {
+  if (Date.now() < windows_().open) return { ok: true, items: [], closed: true };
   var q = normName_(req.q).slice(0, 60);
   if (q.replace(/ /g, '').length < 1) return { ok: true, items: [], total: people_().length };
   var words = q.split(' ');

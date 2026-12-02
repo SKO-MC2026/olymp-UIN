@@ -52,7 +52,8 @@
       // в демо 1 тур идёт прямо сейчас (30 мин), 2 тур тоже открыт
       var base = Number(sessionStorage.getItem('olymp.demo.base')) || 0;
       if (!base) { base = Date.now() - 60000; try { sessionStorage.setItem('olymp.demo.base', base); } catch (e) { } }
-      return { date: 'демо', t1start: base, t1end: base + 30 * 60000, t2start: base, t2end: base + 90 * 60000, t2upload: base + 100 * 60000 };
+      var open = Number(sessionStorage.getItem('olymp.demo.open')) || 0; // для проверки экрана «закрыто»
+      return { date: 'демо', open: open, t1start: base, t1end: base + 30 * 60000, t2start: base, t2end: base + 90 * 60000, t2upload: base + 100 * 60000 };
     },
     test: function (p) {
       var qs = (window.DEMO_TEST || []).map(function (q, i) { return Object.assign({ n: i + 1 }, q); });

@@ -163,6 +163,12 @@ math { font-size: 1.15em; math-style: normal; }
 /* ---------- готово ---------- */
 .big-icon { width: 72px; height: 72px; border-radius: 50%; background: var(--ok-soft); color: var(--ok);
   font-size: 40px; display: grid; place-items: center; margin: 4px auto 12px; }
+.big-icon.lock { background: var(--primary-soft); font-size: 34px; }
+.count-boxes { display: flex; justify-content: center; gap: 12px; margin: 18px 0 22px; flex-wrap: wrap; }
+.count-boxes div { background: var(--primary); color: #fff; border-radius: 12px; min-width: 92px; padding: 12px 8px 10px; }
+.count-boxes b { display: block; font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.count-boxes span { display: block; font-size: 13px; opacity: .85; line-height: 1.25; margin-top: 4px; }
+@media (max-width: 480px) { .count-boxes div { min-width: 68px; } .count-boxes b { font-size: 30px; } }
 .score { font-size: 20px; font-weight: 700; }
 
 /* ---------- тур 2 ---------- */
