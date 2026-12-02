@@ -41,6 +41,7 @@
   }
 
   // ------------------------------------------------------------ ДЕМО
+  var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика', chemistry: 'Химия', biology: 'Биология', geography: 'География' };
   var Demo = {
     key: 'olymp.demo.db',
     db: function () {
@@ -146,18 +147,36 @@
               wr++; return '-';
             });
             var st = x.status !== 'завершён' && t > x.deadline + 60000 ? 'время вышло' : x.status;
-            var subj = { math: 'Математика', physics: 'Физика', informatics: 'Информатика', chemistry: 'Химия', biology: 'Биология', geography: 'География' }[x.profile.subject];
-            return { 'ID': x.id, 'ФИО': x.profile.fio, 'Район': x.profile.district, 'Школа': x.profile.school,
+            var subj = SUBJ[x.profile.subject];
+            return { key: key, 'Баллы 2 тура': (d.scores || {})[key] == null ? '' : d.scores[key], 'ID': x.id, 'ФИО': x.profile.fio, 'Район': x.profile.district, 'Школа': x.profile.school,
               'Класс': x.profile.cls, 'Предмет': subj, 'Язык': x.profile.lang === 'kaz' ? 'каз' : 'рус',
               'Начало': x.start, 'Последнее сохранение': x.saved || '', 'Срок': x.deadline, 'Статус': st,
               'Правильно': c, 'Неправильно': wr, 'Без ответа': e, 'Всего': det.length,
               'Процент': det.length ? Math.round(c / det.length * 1000) / 10 : 0, 'Уходы со страницы': x.leaves || 0, detail: det };
           });
           var ups = d.uploads.map(function (u) {
-            return { 'Время загрузки': u.time, 'ID': '', 'ФИО': u.profile.fio, 'Район': u.profile.district, 'Школа': u.profile.school,
-              'Класс': u.profile.cls, 'Предмет': u.profile.subject, 'Язык': u.profile.lang, 'Файл': u.name, 'Ссылка': '', 'Размер, КБ': u.size };
+            var sc = (d.scores || {})[u.key];
+            return { key: u.key, 'Время загрузки': u.time, 'ID': '', 'ФИО': u.profile.fio, 'Район': u.profile.district, 'Школа': u.profile.school,
+              'Класс': u.profile.cls, 'Предмет': SUBJ[u.profile.subject], 'Язык': u.profile.lang === 'kaz' ? 'каз' : 'рус', 'Файл': u.name,
+              'Ссылка': 'demo-task.html', 'Размер, КБ': u.size, 'Баллы': sc == null ? '' : sc, 'Жюри': sc == null || sc === '' ? '' : 'Жюри Демо' };
           });
-          res = { ok: true, results: rows, uploads: ups, windows: w };
+          res = { ok: true, results: rows, uploads: ups, windows: w,
+            jury: [{ fio: 'Жюри Демо', subjects: 'Математика', sent: d.jurySent || '' }] };
+          break;
+        }
+        case 'jury': {
+          if (String(req.fio || '').trim().toLowerCase() !== 'жюри демо' || req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
+          if (req.op !== 'load' && d.jurySent) { res = { ok: false, error: 'sent' }; break; }
+          if (req.op === 'save' || req.op === 'submit') {
+            d.scores = d.scores || {};
+            Object.keys(req.scores || {}).forEach(function (k) { var v = String(req.scores[k]).replace(',', '.'); d.scores[k] = v === '' ? '' : Number(v); });
+            if (req.op === 'submit') d.jurySent = new Date().toLocaleString('ru-RU').slice(0, 17);
+            this.store(d);
+          }
+          var a = await this.handle({ action: 'admin', password: 'demo' });
+          var mine = function (o) { return o['Предмет'] === 'Математика'; };
+          res = { ok: true, fio: 'Жюри Демо', subjects: ['Математика'], classes: [], lang: '', sent: d.jurySent || '',
+            results: a.results.filter(mine), uploads: a.uploads.filter(mine) };
           break;
         }
         default: res = { ok: false, error: 'unknown_action' };

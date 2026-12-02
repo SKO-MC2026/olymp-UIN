@@ -56,12 +56,26 @@
       r['Итого'] = Math.round((num(r['Правильно']) + num(r['Баллы 2 тура'])) * 100) / 100;
     });
   }
-  // командный зачёт: сумма баллов участников команды (район или школа)
+  // команда = район/город + язык обучения: «Акжарский район русский», «Акжарский район казахский»
+  function teamName(r) {
+    return (String(r['Район'] || '—').replace(/\s+/g, ' ').trim() + ' ' + (r['Язык'] === 'каз' ? 'казахский' : 'русский'));
+  }
+  // командный зачёт: сумма баллов участников команды
   function teams() {
-    var by = $('teamBy').value, g = {};
-    data.results.forEach(function (r) {
-      var k = String(r[by] || '—').trim();
-      var t = g[k] = g[k] || { name: k, district: r['Район'], n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [] };
+    var g = {};
+    var people = data.results.slice();
+    // кто загрузил работу 2 тура, но не писал тест, — тоже в команде (1 тур = 0)
+    var have = {};
+    people.forEach(function (r) { have[r.key] = true; });
+    data.uploads.forEach(function (u) {
+      if (!u.key || have[u.key]) return;
+      have[u.key] = true;
+      var b2 = u['Баллы'] === '' || u['Баллы'] == null ? '' : num(u['Баллы']);
+      people.push({ 'ФИО': u['ФИО'], 'Район': u['Район'], 'Предмет': u['Предмет'], 'Язык': u['Язык'], 'Правильно': 0, 'Процент': 0, 'Баллы 2 тура': b2, 'Итого': num(b2) });
+    });
+    people.forEach(function (r) {
+      var k = teamName(r);
+      var t = g[k] = g[k] || { name: k, n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [] };
       t.n++; t.t1 += num(r['Правильно']); t.t2 += num(r['Баллы 2 тура']); t.total += r['Итого']; t.pct += num(r['Процент']);
       t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + r['Итого'] + ')');
     });
@@ -71,12 +85,11 @@
     return list;
   }
   function renderTeams() {
-    var by = $('teamBy').value, list = teams();
-    $('tTeam').innerHTML = '<thead><tr><th>Место</th><th>' + (by === 'Школа' ? 'Школа' : 'Район / город') + '</th>' +
-      (by === 'Школа' ? '<th>Район</th>' : '') + '<th>Участников</th><th>Баллы 1 тура</th><th>Баллы 2 тура</th><th>Итого</th><th>Средний % теста</th><th>Состав</th></tr></thead><tbody>' +
+    var list = teams();
+    $('tTeam').innerHTML = '<thead><tr><th>Место</th><th>Команда</th><th>Участников</th><th>Баллы 1 тура</th><th>Баллы 2 тура</th><th>Итого</th><th>Средний % теста</th><th>Состав</th></tr></thead><tbody>' +
       list.map(function (t) {
         var medal = t.place === 1 ? '🥇 ' : t.place === 2 ? '🥈 ' : t.place === 3 ? '🥉 ' : '';
-        return '<tr><td class="num">' + medal + t.place + '</td><td><b>' + esc(t.name) + '</b></td>' + (by === 'Школа' ? '<td>' + esc(t.district) + '</td>' : '') +
+        return '<tr><td class="num">' + medal + t.place + '</td><td><b>' + esc(t.name) + '</b></td>' +
           '<td class="num">' + t.n + '</td><td class="num">' + t.t1 + '</td><td class="num">' + t.t2 + '</td><td class="num"><b>' + t.total + '</b></td>' +
           '<td class="num">' + t.pct + '%</td><td class="members">' + esc(t.members.join('; ')) + '</td></tr>';
       }).join('') + '</tbody>';
@@ -111,16 +124,21 @@
     });
 
     var u = data.uploads.slice().sort(function (a, b) { return b['Время загрузки'] - a['Время загрузки']; });
-    $('t2').innerHTML = '<thead><tr><th>Время</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Предмет</th><th>Язык</th><th>Файл</th><th>КБ</th></tr></thead><tbody>' +
+    var jury = data.jury || [];
+    $('juryStatus').innerHTML = jury.length ? '<b>Жюри:</b> ' + jury.map(function (j) {
+      return '<span class="jury-chip ' + (j.sent ? 'sent' : '') + '">' + (j.sent ? '✅ ' : '⏳ ') + esc(j.fio) + ' (' + esc(j.subjects) + ')' +
+        (j.sent ? ' — отправлено ' + esc(j.sent) : '') + '</span>';
+    }).join(' ') : 'Список жюри пуст — заполните лист «Жюри» в Google Таблице.';
+    $('t2').innerHTML = '<thead><tr><th>Время</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Предмет</th><th>Язык</th><th>Файл</th><th>КБ</th><th>Баллы</th><th>Жюри</th></tr></thead><tbody>' +
       u.map(function (r) {
         return '<tr><td>' + fmtTime(r['Время загрузки']) + '</td><td>' + esc(r['ФИО']) + '</td><td>' + esc(r['Район']) + '</td><td>' + esc(r['Школа']) +
           '</td><td>' + esc(r['Класс']) + '</td><td>' + esc(r['Предмет']) + '</td><td>' + esc(r['Язык']) + '</td><td>' +
           (r['Ссылка'] ? '<a href="' + esc(r['Ссылка']) + '" target="_blank" rel="noopener">' + esc(r['Файл']) + '</a>' : esc(r['Файл'])) +
-          '</td><td class="num">' + esc(r['Размер, КБ']) + '</td></tr>';
+          '</td><td class="num">' + esc(r['Размер, КБ']) + '</td><td class="num"><b>' + esc(r['Баллы']) + '</b></td><td>' + esc(r['Жюри']) + '</td></tr>';
       }).join('') + '</tbody>';
   }
 
-  ['fCls', 'fSubj', 'fLang', 'teamBy'].forEach(function (id) { $(id).addEventListener('change', render); });
+  ['fCls', 'fSubj', 'fLang'].forEach(function (id) { $(id).addEventListener('change', render); });
   $('fText').addEventListener('input', render);
   $('btnRefresh').addEventListener('click', loadData);
   $('auto').addEventListener('change', function () {
@@ -150,12 +168,11 @@
     ws['!autofilter'] = { ref: 'A1:R' + aoa.length };
 
     // Лист 0: командный зачёт (первым листом)
-    var by = $('teamBy').value;
-    var ta = [['Место', by === 'Школа' ? 'Школа' : 'Район / город', 'Район', 'Участников', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Средний % теста', 'Состав']]
-      .concat(teams().map(function (t) { return [t.place, t.name, t.district, t.n, t.t1, t.t2, t.total, t.pct / 100, t.members.join('; ')]; }));
+    var ta = [['Место', 'Команда', 'Участников', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Средний % теста', 'Состав']]
+      .concat(teams().map(function (t) { return [t.place, t.name, t.n, t.t1, t.t2, t.total, t.pct / 100, t.members.join('; ')]; }));
     var wsT = XLSX.utils.aoa_to_sheet(ta);
-    for (var k = 1; k < ta.length; k++) { var cp = wsT[XLSX.utils.encode_cell({ r: k, c: 7 })]; if (cp) cp.z = '0.0%'; }
-    wsT['!cols'] = [7, 34, 22, 11, 12, 12, 9, 14, 120].map(function (w) { return { wch: w }; });
+    for (var k = 1; k < ta.length; k++) { var cp = wsT[XLSX.utils.encode_cell({ r: k, c: 6 })]; if (cp) cp.z = '0.0%'; }
+    wsT['!cols'] = [7, 38, 11, 12, 12, 9, 14, 120].map(function (w) { return { wch: w }; });
     XLSX.utils.book_append_sheet(wb, wsT, 'Командный зачёт');
     XLSX.utils.book_append_sheet(wb, ws, '1 тур — итоги');
 
@@ -185,9 +202,9 @@
     XLSX.utils.book_append_sheet(wb, ws3, 'Сводка');
 
     // Лист 4: 2 тур
-    var ua = [['Время загрузки', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Файл', 'Ссылка', 'Размер, КБ']].concat(
+    var ua = [['Время загрузки', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Файл', 'Ссылка', 'Размер, КБ', 'Баллы', 'Жюри']].concat(
       data.uploads.map(function (r) {
-        return [fmtTime(r['Время загрузки']), r['ФИО'], r['Район'], r['Школа'], Number(r['Класс']), r['Предмет'], r['Язык'], r['Файл'], r['Ссылка'], r['Размер, КБ']];
+        return [fmtTime(r['Время загрузки']), r['ФИО'], r['Район'], r['Школа'], Number(r['Класс']), r['Предмет'], r['Язык'], r['Файл'], r['Ссылка'], r['Размер, КБ'], r['Баллы'], r['Жюри']];
       }));
     var ws4 = XLSX.utils.aoa_to_sheet(ua);
     for (var j = 1; j < ua.length; j++) {

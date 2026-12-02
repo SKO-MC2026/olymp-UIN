@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Жюри олимпиады</title>
+  <link rel="stylesheet" href="css/style.css?v=20261202d">
+  <style>
+    main { max-width: 1400px; }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+    .toolbar label { font-size: 14px; font-weight: 600; }
+    .toolbar select, .toolbar input { margin-top: 4px; padding: 8px 10px; width: auto; min-width: 140px; }
+    .tbl-wrap { overflow-x: auto; }
+    table.res { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+    table.res th, table.res td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; white-space: nowrap; vertical-align: middle; }
+    table.res th { background: #f7f9fc; position: sticky; top: 0; }
+    table.res td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    table.res td.files a { display: block; }
+    .st-ok { color: var(--ok); font-weight: 600; }
+    .st-run { color: var(--warn); font-weight: 600; }
+    .st-late { color: var(--danger); font-weight: 600; }
+    input.score { width: 90px; min-width: 0; padding: 7px 8px; text-align: right; font-size: 16px; font-weight: 600; }
+    input.score.changed { background: #fff4c2; border-color: var(--warn); }
+    input.score:disabled { background: #f2f4f7; color: #333; }
+    .jury-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+    .sent-note { background: #e7f6ec; border: 1px solid #9fd8b2; border-radius: 10px; padding: 10px 14px; font-weight: 600; color: #19713a; }
+    .who { font-size: 15px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Жюри олимпиады «У истоков наук»</div>
+    <div class="top-right">
+      <span id="demoBadge" class="badge demo" hidden>ДЕМО</span>
+      <span id="who" class="who"></span>
+      <button class="btn" id="btnLogout" hidden>Выйти</button>
+    </div>
+  </header>
+  <main>
+    <section class="card narrow" id="login">
+      <h1>Вход для жюри</h1>
+      <form id="loginForm" autocomplete="on">
+        <label>ФИО <input name="fio" required autocomplete="username" placeholder="Фамилия Имя Отчество"></label>
+        <label>Пароль <input type="password" name="pw" required autocomplete="current-password"></label>
+        <p class="error" id="loginErr" hidden></p>
+        <button class="btn primary" type="submit">Войти</button>
+      </form>
+      <p class="muted" id="demoHint" hidden>Демо: ФИО «Жюри Демо», пароль <b>demo</b> (математика).</p>
+    </section>
+
+    <section id="panel" hidden>
+      <div class="card wide">
+        <div class="toolbar">
+          <label>Класс <select id="fCls"><option value="">все</option><option>7</option><option>8</option><option>9</option></select></label>
+          <label>Язык <select id="fLang"><option value="">все</option><option>каз</option><option>рус</option></select></label>
+          <label>Поиск <input id="fText" placeholder="ФИО, школа, район"></label>
+          <button class="btn" id="btnRefresh">Обновить</button>
+        </div>
+        <p class="muted" id="updated"></p>
+      </div>
+      <div class="card wide">
+        <h2>1 тур — тестирование</h2>
+        <p class="muted">Тест проверяется автоматически по ключам. Здесь только просмотр.</p>
+        <div class="tbl-wrap"><table class="res" id="t1"></table></div>
+      </div>
+      <div class="card wide">
+        <h2>2 тур — загруженные работы</h2>
+        <p class="muted">Откройте PDF, проверьте работу и впишите баллы в столбец «Баллы 2 тура». Нажимайте «Сохранить» почаще —
+          оценки можно менять. Когда проверите все работы, нажмите «Отправить»: после этого оценки изменить нельзя.</p>
+        <div id="sentNote" class="sent-note" hidden></div>
+        <div class="tbl-wrap"><table class="res" id="t2"></table></div>
+        <div class="jury-actions" id="actions">
+          <button class="btn" id="btnSave">💾 Сохранить</button>
+          <button class="btn primary" id="btnSend">📨 Отправить</button>
+          <span class="muted" id="saveInfo"></span>
+        </div>
+      </div>
+    </section>
+    <div id="loading" class="loading" hidden><div class="spinner"></div></div>
+  </main>
+
+  <script src="js/config.js?v=20261202d"></script>
+  <script src="js/demo-data.js?v=20261202d"></script>
+  <script src="js/api.js?v=20261202d"></script>
+  <script src="js/jury.js?v=20261202d"></script>
+</body>
+</html>

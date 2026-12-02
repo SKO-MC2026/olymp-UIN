@@ -1,0 +1,146 @@
+/* Страница жюри: свой предмет — результаты 1 тура (просмотр) и оценка работ 2 тура. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'olymp.jury', cred = null, data = null, edits = {};
+
+  $('demoBadge').hidden = !API.isDemo;
+  $('demoHint').hidden = !API.isDemo;
+  try { cred = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { }
+  if (cred) request('load');
+
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    cred = { fio: e.target.fio.value.trim(), password: e.target.pw.value.trim() };
+    request('load');
+  });
+  $('btnLogout').addEventListener('click', function () {
+    if (Object.keys(edits).length && !confirm('Есть несохранённые оценки. Всё равно выйти?')) return;
+    try { sessionStorage.removeItem(KEY); } catch (e) { }
+    location.reload();
+  });
+
+  async function request(op) {
+    $('loading').hidden = false;
+    var res;
+    try {
+      res = await API.call('jury', { fio: cred.fio, password: cred.password, op: op, scores: op === 'load' ? undefined : edits });
+    } catch (e) { $('loading').hidden = true; alert('Нет связи с сервером. Оценки не сохранены — попробуйте ещё раз.'); return false; }
+    $('loading').hidden = true;
+    if (!res.ok) {
+      if (res.error === 'password') {
+        try { sessionStorage.removeItem(KEY); } catch (e) { }
+        $('loginErr').textContent = 'Неверное ФИО или пароль';
+        $('loginErr').hidden = false; $('login').hidden = false; $('panel').hidden = true;
+      } else if (res.error === 'sent') {
+        alert('Оценки уже отправлены, изменить их нельзя. Обратитесь к организатору.');
+        edits = {}; request('load');
+      } else alert('Ошибка: ' + (res.message || res.error));
+      return false;
+    }
+    try { sessionStorage.setItem(KEY, JSON.stringify(cred)); } catch (e) { }
+    if (op !== 'load') edits = {};
+    data = res;
+    $('login').hidden = true; $('panel').hidden = false; $('btnLogout').hidden = false;
+    $('who').textContent = res.fio + ' · ' + res.subjects.join(', ') +
+      (res.classes && res.classes.length ? ' · ' + res.classes.join(', ') + ' кл.' : '') + (res.lang ? ' · ' + res.lang : '');
+    $('updated').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru-RU');
+    render();
+    if (op === 'save') $('saveInfo').textContent = '✔ Сохранено в ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) +
+      ' · ' + $('saveInfo').textContent;
+    return true;
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmtTime(ms) { return ms ? new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''; }
+  function match(r) {
+    var c = $('fCls').value, l = $('fLang').value, q = $('fText').value.toLowerCase().trim();
+    return (!c || String(r['Класс']) === c) && (!l || r['Язык'] === l) &&
+      (!q || (r['ФИО'] + ' ' + r['Школа'] + ' ' + r['Район']).toLowerCase().indexOf(q) >= 0);
+  }
+  function byClass(a, b) {
+    return String(a['Класс']).localeCompare(String(b['Класс'])) || String(a['Язык']).localeCompare(String(b['Язык'])) ||
+      String(a['ФИО']).localeCompare(String(b['ФИО']), 'ru');
+  }
+
+  // работы одного ученика (может быть несколько файлов) — одна строка, одна оценка
+  function works() {
+    var g = {}, list = [];
+    data.uploads.forEach(function (u) {
+      var w = g[u.key];
+      if (!w) { w = g[u.key] = { key: u.key, r: u, files: [], score: '' }; list.push(w); }
+      w.files.push(u);
+      if (u['Баллы'] !== '' && u['Баллы'] != null) w.score = u['Баллы'];
+    });
+    return list.sort(function (a, b) { return byClass(a.r, b.r); });
+  }
+
+  function render() {
+    var sent = !!data.sent;
+    var rows = data.results.filter(match).sort(byClass);
+    $('t1').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Правильно</th>' +
+      '<th>Неправильно</th><th>Без ответа</th><th>Процент</th><th>Статус</th><th>Уходы</th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (r, i) {
+        var st = r['Статус'], cls = st === 'завершён' ? 'st-ok' : st === 'идёт тест' ? 'st-run' : 'st-late';
+        return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(r['ФИО']) + '</td><td>' + esc(r['Район']) + '</td><td>' + esc(r['Школа']) +
+          '</td><td class="num">' + esc(r['Класс']) + '</td><td>' + esc(r['Язык']) + '</td><td class="num"><b>' + esc(r['Правильно']) +
+          '</b> / ' + esc(r['Всего']) + '</td><td class="num">' + esc(r['Неправильно']) + '</td><td class="num">' + esc(r['Без ответа']) +
+          '</td><td class="num">' + esc(r['Процент']) + '%</td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + esc(r['Уходы со страницы']) + '</td></tr>';
+      }).join('') : '<tr><td colspan="12" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
+
+    var ws = works().filter(function (w) { return match(w.r); });
+    var all = works(), graded = all.filter(function (w) { return (w.key in edits ? edits[w.key] : w.score) !== ''; }).length;
+    $('t2').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Файл (PDF)</th><th>Загружен</th><th>Баллы 2 тура</th></tr></thead><tbody>' +
+      (ws.length ? ws.map(function (w, i) {
+        var v = w.key in edits ? edits[w.key] : w.score;
+        return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(w.r['ФИО']) + '</td><td>' + esc(w.r['Район']) + '</td><td>' + esc(w.r['Школа']) +
+          '</td><td class="num">' + esc(w.r['Класс']) + '</td><td>' + esc(w.r['Язык']) + '</td><td class="files">' +
+          w.files.map(function (f) {
+            return f['Ссылка'] ? '<a href="' + esc(f['Ссылка']) + '" target="_blank" rel="noopener">📄 ' + esc(f['Файл']) + '</a>' : '📄 ' + esc(f['Файл']);
+          }).join('') + '</td><td>' + w.files.map(function (f) { return fmtTime(f['Время загрузки']); }).join('<br>') +
+          '</td><td><input class="score' + (w.key in edits ? ' changed' : '') + '" type="number" min="0" max="1000" step="0.5" inputmode="decimal" data-k="' +
+          esc(w.key) + '" value="' + esc(v) + '"' + (sent ? ' disabled' : '') + '></td></tr>';
+      }).join('') : '<tr><td colspan="9" class="muted">Пока нет загруженных работ</td></tr>') + '</tbody>';
+    $('t2').querySelectorAll('input.score').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var k = inp.getAttribute('data-k');
+        edits[k] = inp.value.trim();
+        inp.classList.add('changed');
+        $('saveInfo').textContent = 'Есть несохранённые оценки';
+      });
+    });
+
+    $('sentNote').hidden = !sent;
+    $('sentNote').textContent = sent ? '✅ Оценки отправлены ' + data.sent + '. Изменить их может только организатор.' : '';
+    $('actions').hidden = sent;
+    if (!sent && !Object.keys(edits).length) $('saveInfo').textContent = 'Оценено работ: ' + graded + ' из ' + all.length;
+  }
+
+  function badInput() {
+    var bad = [].slice.call($('t2').querySelectorAll('input.score')).filter(function (i) { return i.value !== '' && !i.checkValidity(); });
+    if (bad.length) { bad[0].focus(); alert('Проверьте баллы: число от 0 (можно с половиной, например 7.5).'); return true; }
+    return false;
+  }
+
+  $('btnSave').addEventListener('click', function () {
+    if (badInput()) return;
+    request('save');
+  });
+  $('btnSend').addEventListener('click', function () {
+    if (badInput()) return;
+    var all = works(), empty = all.filter(function (w) { return (w.key in edits ? edits[w.key] : w.score) === ''; }).length;
+    var msg = (empty ? '⚠ Не оценено работ: ' + empty + ' из ' + all.length + '.\n\n' : '') +
+      'Отправить оценки? После отправки изменить их будет нельзя.';
+    if (!confirm(msg)) return;
+    request('submit');
+  });
+  ['fCls', 'fLang'].forEach(function (id) { $(id).addEventListener('change', render); });
+  $('fText').addEventListener('input', render);
+  $('btnRefresh').addEventListener('click', function () {
+    if (Object.keys(edits).length && !confirm('Есть несохранённые оценки — они пропадут. Обновить?')) return;
+    edits = {}; request('load');
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (Object.keys(edits).length) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();

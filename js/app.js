@@ -4,6 +4,13 @@
   var CFG = window.OLYMP_CONFIG || {};
   // ?preview — предпросмотр для организатора: по паролю, в любое время, ничего не записывается
   var PREVIEW = /[?&]preview(=|&|$)/.test(location.search);
+  // олимпиада — только на компьютере или ноутбуке (телефоны и планшеты не пускаем)
+  var MOBILE = (function () {
+    var ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle|Opera Mini|IEMobile/i.test(ua)) return true;
+    if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true; // iPad «как компьютер»
+    try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; }
+  })();
   var STORE_KEY = PREVIEW ? 'olymp.preview' : 'olymp.v1';
   var SUBJ = { math: 'Математика', physics: 'Физика', informatics: 'Информатика',
     chemistry: 'Химия', biology: 'Биология', geography: 'География' };
@@ -141,7 +148,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function show(name) {
-    ['closed', 'register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
+    ['mobile', 'closed', 'register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
     $('timerBox').hidden = name !== 'test';
     if (name !== 'test') { $('shield').hidden = true; if (typeof exitFull === 'function') exitFull(); }
     if (name !== 'tour2') clearInterval(tour2.timer);
@@ -240,6 +247,7 @@
     $('demoBadge').hidden = !API.isDemo && !PREVIEW;
     if (PREVIEW) setupPreviewForm();
     applyTexts();
+    if (MOBILE && !PREVIEW) { loading(false); show('mobile'); return; }
     loading(true);
     try {
       config = await API.call('config');

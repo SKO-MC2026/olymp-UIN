@@ -14,6 +14,8 @@ var SH_RESULTS = 'Результаты_1_тур';
 var SH_TOUR2 = 'Тур_2_работы';
 var SH_LISTS = 'Списки';
 var SH_PEOPLE = 'Участники';
+var SH_JURY = 'Жюри';
+var JURY_HEADERS = ['ФИО', 'Предмет', 'Пароль', 'Класс (необязательно)', 'Язык (необязательно)', 'Отправлено'];
 var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет (необязательно)', 'Язык (необязательно)'];
 
 var RESULT_HEADERS = ['ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
@@ -23,7 +25,7 @@ var COL = {};
 RESULT_HEADERS.forEach(function (h, i) { COL[h] = i + 1; });
 
 var TOUR2_HEADERS = ['Время загрузки', 'ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
-  'Файл', 'Ссылка', 'Размер, КБ'];
+  'Файл', 'Ссылка', 'Размер, КБ', 'Баллы', 'Жюри'];
 
 var DEFAULT_SETTINGS = [
   ['Дата', '', 'ГГГГ-ММ-ДД. Пусто = каждый день (удобно для репетиции)'],
@@ -91,6 +93,16 @@ function setup() {
   if (t2.getLastRow() < 1) {
     t2.getRange(1, 1, 1, TOUR2_HEADERS.length).setValues([TOUR2_HEADERS]).setFontWeight('bold');
     t2.setFrozenRows(1);
+  } else if (t2.getRange(1, 12).getValue() !== 'Баллы') {
+    // новые столбцы: оценка жюри и кто оценил
+    t2.getRange(1, 12, 1, 2).setValues([['Баллы', 'Жюри']]).setFontWeight('bold').setBackground('#fff4c2');
+  }
+  var jr = ss.getSheetByName(SH_JURY) || ss.insertSheet(SH_JURY);
+  if (jr.getLastRow() < 1) {
+    jr.getRange(1, 1, 1, JURY_HEADERS.length).setValues([JURY_HEADERS]).setFontWeight('bold');
+    jr.getRange(2, 1, 1, 5).setValues([['Пример Жюри Иванович', 'Математика', 'mat-2026', '', '']]);
+    jr.getRange('C:C').setNumberFormat('@');
+    jr.setFrozenRows(1); jr.setColumnWidth(1, 280); jr.setColumnWidth(2, 200); jr.setColumnWidth(6, 160);
   }
   var ls = ss.getSheetByName(SH_LISTS) || ss.insertSheet(SH_LISTS);
   if (ls.getLastRow() < 1) {
@@ -153,7 +165,8 @@ function doPost(e) {
   try {
     var fn = {
       config: apiConfig_, start: apiStart_, save: apiSave_,
-      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_
+      tour2: apiTour2_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_,
+      jury: apiJury_
     }[req.action];
     if (!fn) return json_({ ok: false, error: 'unknown_action' });
     var res = fn(req);
@@ -384,13 +397,118 @@ function apiAdmin_(req) {
       return a == null ? '' : (Number(a) === q.answer ? '+' : '-');
     }) : [];
     delete o['Ответы (JSON)']; delete o['Ключ']; delete o['Порядок вопросов'];
+    o.key = resultKey_(o);
     return o;
   });
+  var uploads = uploads_();
+  var jury = juryList_().map(function (j) {
+    return { fio: j.fio, subjects: j.subjects.map(function (s) { return subjectName_(s, 'rus'); }).join(', '), sent: j.sent };
+  });
+  return { ok: true, results: rows, uploads: uploads, jury: jury, windows: windows_() };
+}
+
+// ------------------------------------------------------------------ жюри
+/** Список жюри с листа «Жюри». */
+function juryList_() {
+  var sh = sheet_(SH_JURY);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, JURY_HEADERS.length).getDisplayValues().map(function (r, i) {
+    var subjects = String(r[1]).split(/[,;\/]+/).map(subjectFromText_).filter(function (x) { return x; });
+    var lng = normName_(r[4]);
+    return {
+      row: i + 2, fio: String(r[0]).replace(/\s+/g, ' ').trim(), subjects: subjects, password: String(r[2]).trim(),
+      classes: (String(r[3]).match(/[789]/g) || []),
+      lang: /^(каз|қаз|kaz)/.test(lng) ? 'каз' : /^(рус|орыс|rus)/.test(lng) ? 'рус' : '',
+      sent: String(r[5]).trim()
+    };
+  }).filter(function (j) { return j.fio && j.password && j.subjects.length; });
+}
+
+function resultKey_(o) {
+  return personKey_({ fio: o['ФИО'], school: o['Школа'], cls: o['Класс'], subject: subjectCode_(o['Предмет']), lang: o['Язык'] === 'каз' ? 'kaz' : 'rus' });
+}
+
+function uploads_() {
   var t2 = sheet_(SH_TOUR2);
-  var uploads = t2.getLastRow() > 1 ? t2.getRange(2, 1, t2.getLastRow() - 1, TOUR2_HEADERS.length).getValues().map(function (v) {
-    var o = {}; TOUR2_HEADERS.forEach(function (h, i) { o[h] = v[i] instanceof Date ? v[i].getTime() : v[i]; }); return o;
-  }) : [];
-  return { ok: true, results: rows, uploads: uploads, windows: windows_() };
+  if (t2.getLastRow() < 2) return [];
+  return t2.getRange(2, 1, t2.getLastRow() - 1, TOUR2_HEADERS.length).getValues().map(function (v, i) {
+    var o = { row: i + 2 }; TOUR2_HEADERS.forEach(function (h, k) { o[h] = v[k] instanceof Date ? v[k].getTime() : v[k]; });
+    o.key = resultKey_(o);
+    return o;
+  });
+}
+
+/** Ученик (строка результата или работы) относится к этому члену жюри? */
+function juryOwns_(j, o) {
+  return j.subjects.indexOf(subjectCode_(o['Предмет'])) >= 0 &&
+    (!j.classes.length || j.classes.indexOf(String(o['Класс'])) >= 0) &&
+    (!j.lang || j.lang === o['Язык']);
+}
+
+/**
+ * Страница жюри (jury.html). op: 'load' — данные своего предмета; 'save' — записать баллы 2 тура;
+ * 'submit' — записать и отправить (после этого оценки менять нельзя, только организатор в таблице).
+ */
+function apiJury_(req) {
+  var fio = normName_(req.fio), pw = String(req.password || '').trim();
+  var j = juryList_().filter(function (x) { return normName_(x.fio) === fio && x.password === pw; })[0];
+  if (!fio || !pw || !j) return { ok: false, error: 'password' };
+  var op = req.op || 'load';
+
+  if (op === 'save' || op === 'submit') {
+    if (j.sent) return { ok: false, error: 'sent' };
+    var scores = req.scores || {};
+    var lock = LockService.getScriptLock();
+    lock.waitLock(25000);
+    try {
+      var ups = uploads_(), t2 = sheet_(SH_TOUR2);
+      var allowed = {};
+      ups.forEach(function (u) { if (juryOwns_(j, u)) allowed[u.key] = true; });
+      var clean = {};
+      Object.keys(scores).forEach(function (k) {
+        if (!allowed[k]) return;
+        var v = String(scores[k] == null ? '' : scores[k]).replace(',', '.').trim();
+        if (v === '') { clean[k] = ''; return; }
+        var n = Number(v);
+        if (isFinite(n) && n >= 0 && n <= 1000) clean[k] = Math.round(n * 100) / 100;
+      });
+      // в лист «Тур_2_работы» — у всех файлов ученика
+      ups.forEach(function (u) {
+        if (!(u.key in clean)) return;
+        t2.getRange(u.row, 12, 1, 2).setValues([[clean[u.key], clean[u.key] === '' ? '' : j.fio]]);
+      });
+      // в лист «Результаты_1_тур» — столбец «Баллы 2 тура» (для итогов и командного зачёта)
+      var rs = sheet_(SH_RESULTS);
+      if (rs.getLastRow() > 1) {
+        var vals = rs.getRange(2, 1, rs.getLastRow() - 1, RESULT_HEADERS.length).getValues();
+        vals.forEach(function (v, i) {
+          var o = {}; RESULT_HEADERS.forEach(function (h, k) { o[h] = v[k]; });
+          var k = resultKey_(o);
+          if (k in clean) rs.getRange(i + 2, COL['Баллы 2 тура']).setValue(clean[k]);
+        });
+      }
+      if (op === 'submit') {
+        j.sent = Utilities.formatDate(new Date(), 'Asia/Almaty', 'dd.MM.yyyy HH:mm');
+        sheet_(SH_JURY).getRange(j.row, 6).setValue(j.sent);
+      }
+      SpreadsheetApp.flush();
+    } finally { lock.releaseLock(); }
+  }
+
+  // данные своего предмета
+  var a = apiAdmin_({ password: getSetting_('Пароль_админа') });
+  var results = a.results.filter(function (o) { return juryOwns_(j, o); }).map(function (o) {
+    return { key: o.key, 'ФИО': o['ФИО'], 'Район': o['Район'], 'Школа': o['Школа'], 'Класс': o['Класс'], 'Предмет': o['Предмет'],
+      'Язык': o['Язык'], 'Статус': o['Статус'], 'Правильно': o['Правильно'], 'Неправильно': o['Неправильно'],
+      'Без ответа': o['Без ответа'], 'Всего': o['Всего'], 'Процент': o['Процент'], 'Уходы со страницы': o['Уходы со страницы'] };
+  });
+  var uploads = a.uploads.filter(function (u) { return juryOwns_(j, u); }).map(function (u) {
+    var o = {}; TOUR2_HEADERS.forEach(function (h) { o[h] = u[h]; }); o.key = u.key; return o;
+  });
+  return {
+    ok: true, fio: j.fio, subjects: j.subjects.map(function (s) { return subjectName_(s, 'rus'); }),
+    classes: j.classes, lang: j.lang, sent: j.sent, results: results, uploads: uploads
+  };
 }
 
 // ------------------------------------------------------------------ тесты
