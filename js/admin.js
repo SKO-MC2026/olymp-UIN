@@ -77,7 +77,8 @@
     });
     people.forEach(function (r) {
       var k = teamName(r);
-      var t = g[k] = g[k] || { name: k, n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [] };
+      var t = g[k] = g[k] || { name: k, n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [], rows: [] };
+      t.rows.push(r);
       t.n++; t.t1 += num(r['Правильно']); t.t2 += num(r['Баллы 2 тура']); t.total += r['Итого']; t.pct += num(r['Процент']);
       t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + r['Итого'] + ')');
     });
@@ -217,5 +218,83 @@
 
     var d = new Date();
     XLSX.writeFile(wb, 'Олимпиада_результаты_' + d.toISOString().slice(0, 10) + '_' + String(d.getHours()).padStart(2, '0') + '-' + String(d.getMinutes()).padStart(2, '0') + '.xlsx');
+  });
+  // ------------------------------------------------------------ Протокол (Word, как в образце «ПРОТОКОЛ УИН 2026.docx»)
+  var MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  function xe(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var RPR = function (sz, bold) {
+    return '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>' + (bold ? '<w:b/>' : '') +
+      '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/></w:rPr>';
+  };
+  function para(text, o) {
+    o = o || {};
+    return '<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') +
+      RPR(o.sz || 28, o.bold) + '</w:pPr>' + (text === '' ? '' : '<w:r>' + RPR(o.sz || 28, o.bold) + '<w:t xml:space="preserve">' + xe(text) + '</w:t></w:r>') + '</w:p>';
+  }
+  function cell(text, w, o) {
+    o = o || {};
+    return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.vm ? '<w:vMerge' + (o.vm === 'restart' ? ' w:val="restart"' : '') + '/>' : '') +
+      '<w:vAlign w:val="center"/></w:tcPr>' + para(o.vm === 'continue' ? '' : text, { sz: 24, bold: o.bold, jc: o.jc || 'center' }) + '</w:tc>';
+  }
+  function protocolDate() {
+    var m = String((data.windows && data.windows.date) || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    var d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date();
+    return '«' + d.getDate() + '» ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ' г.';
+  }
+  $('btnProtocol').addEventListener('click', async function () {
+    if (!window.JSZip) { alert('Библиотека для Word не загрузилась. Проверьте интернет.'); return; }
+    addTotals();
+    var W = [779, 4036, 5245, 1275, 1296, 1269, 1226];
+    // команды — по алфавиту (как в образце), место — по сумме баллов
+    var list = teams().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ru'); });
+    var rows = '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + ['№ ком.', 'Команда', 'Ф.И. участника', 'Баллы 1 тура', 'Баллы 2 тура', 'ВСЕГО', 'Место']
+      .map(function (h, i) { return cell(h, W[i], { bold: true }); }).join('') + '</w:tr>';
+    list.forEach(function (t, ti) {
+      var mem = t.rows.slice().sort(function (a, b) { return String(a['ФИО']).localeCompare(String(b['ФИО']), 'ru'); });
+      if (!mem.length) mem = [{}];
+      mem.forEach(function (r, i) {
+        var vm = i === 0 ? (mem.length > 1 ? 'restart' : '') : 'continue';
+        var b2 = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
+        rows += '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
+          cell(ti + 1, W[0], { vm: vm }) + cell(t.name, W[1], { vm: vm, jc: 'left' }) +
+          cell(r['ФИО'] || '', W[2], { jc: 'left' }) + cell(r['ФИО'] ? num(r['Правильно']) : '', W[3]) + cell(b2, W[4]) +
+          cell(t.total, W[5], { vm: vm, bold: true }) + cell(t.place, W[6], { vm: vm, bold: true }) + '</w:tr>';
+      });
+    });
+    var B = '<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>' +
+      '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>' +
+      '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
+    var table = '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' + B + '</w:tblBorders><w:tblLayout w:type="fixed"/>' +
+      '<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
+      W.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join('') + '</w:tblGrid>' + rows + '</w:tbl>';
+    var jury = (data.jury || []).map(function (j) { return para(j.fio + ' _____________', { sz: 28 }); }).join('');
+    var body =
+      para('ПРОТОКОЛ', { jc: 'center', bold: true }) +
+      para('областного этапа олимпиады по предметам естественно-математического направления «У истоков наук…»', { jc: 'center', bold: true }) +
+      para('для учащихся 7-9 классов', { jc: 'center', bold: true }) +
+      para('', { jc: 'center', bold: true }) +
+      para(protocolDate(), { jc: 'right', bold: true }) +
+      para('') + table + para('') +
+      para('Члены жюри:', { bold: true }) + jury;
+    var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<w:body>' + body + '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>' +
+      '<w:pgMar w:top="851" w:right="851" w:bottom="851" w:left="851" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>';
+    var zip = new JSZip(), F = { createFolders: false };
+    zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>', F);
+    zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>', F);
+    zip.file('word/document.xml', doc, F);
+    var blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Протокол_УИН_' + new Date().toISOString().slice(0, 10) + '.docx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   });
 })();
