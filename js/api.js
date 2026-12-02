@@ -130,7 +130,11 @@
           break;
         }
         case 'preview': {
-          if (req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
+          var pj = String(req.fio || '').trim().toLowerCase();
+          if (req.password !== 'demo' || (pj && pj !== 'жюри демо')) { res = { ok: false, error: 'password' }; break; }
+          var pSubs = pj ? ['math'] : Object.keys(SUBJ);
+          if (req.check) { res = { ok: true, admin: !pj, fio: pj ? 'Жюри Демо' : '', subjects: pSubs, classes: [], lang: '' }; break; }
+          if (pSubs.indexOf(req.profile.subject) < 0) { res = { ok: false, error: 'subject' }; break; }
           res = { ok: true, minutes: 30, questions: this.test(req.profile).questions,
             taskUrl: 'demo-task.html', taskName: 'Демо-задание.pdf' };
           break;

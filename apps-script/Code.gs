@@ -16,7 +16,8 @@ var SH_LISTS = 'Списки';
 var SH_PEOPLE = 'Участники';
 var SH_JURY = 'Жюри';
 var JURY_HEADERS = ['ФИО', 'Предмет', 'Пароль', 'Класс (необязательно)', 'Язык (необязательно)', 'Отправлено'];
-var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет (необязательно)', 'Язык (необязательно)'];
+var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет (необязательно)', 'Язык (необязательно)',
+  'Команда (необязательно)'];
 
 var RESULT_HEADERS = ['ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
   'Начало', 'Последнее сохранение', 'Срок', 'Статус', 'Правильно', 'Неправильно', 'Без ответа',
@@ -108,10 +109,14 @@ function setup() {
   if (ls.getLastRow() < 1) {
     ls.getRange(1, 1, 1, 2).setValues([['Район', 'Школа (необязательно)']]).setFontWeight('bold');
   }
-  var pp = ss.getSheetByName(SH_PEOPLE) || ss.insertSheet(SH_PEOPLE);
+  var pp = peopleSheet_() || ss.insertSheet(SH_PEOPLE);
   if (pp.getLastRow() < 1) {
     pp.getRange(1, 1, 1, PEOPLE_HEADERS.length).setValues([PEOPLE_HEADERS]).setFontWeight('bold');
     pp.setFrozenRows(1); pp.setColumnWidth(1, 300); pp.setColumnWidth(3, 260);
+  } else if (!String(pp.getRange(1, 7).getValue()).trim()) {
+    // столбец G: команда, если она не совпадает с языком теста (например, пишет на казахском, а команда русская)
+    pp.getRange(1, 7).setValue('Команда (необязательно)').setFontWeight('bold').setBackground('#fff4c2');
+    pp.setColumnWidth(7, 240);
   }
 
   // папки на Диске
@@ -360,9 +365,23 @@ function apiUpload_(req) {
 /** Данные для admin.html (выгрузка в Excel). */
 /** Предпросмотр для организатора (по паролю): тест с ключами и задание 2 тура. Ничего не записывается. */
 function apiPreview_(req) {
-  if (String(req.password || '') !== String(getSetting_('Пароль_админа'))) return { ok: false, error: 'password' };
+  var pw = String(req.password || '').trim(), j = null;
+  var isAdmin = !normName_(req.fio) && pw === String(getSetting_('Пароль_админа'));
+  if (!isAdmin) {
+    // жюри: ФИО + личный пароль; видит только свой предмет (и класс/язык, если заданы на листе «Жюри»)
+    var fio = normName_(req.fio);
+    j = fio && pw ? juryList_().filter(function (x) { return normName_(x.fio) === fio && x.password === pw; })[0] : null;
+    if (!j) return { ok: false, error: 'password' };
+  }
+  if (req.check) {
+    return { ok: true, admin: isAdmin, fio: j ? j.fio : '', subjects: j ? j.subjects : Object.keys(SUBJECT_NAMES),
+      classes: j ? j.classes : [], lang: j ? (j.lang === 'каз' ? 'kaz' : j.lang === 'рус' ? 'rus' : '') : '' };
+  }
   var p = cleanProfile_(Object.assign({ fio: 'Организатор', district: '-', school: '-' }, req.profile || {}));
   if (!p) return { ok: false, error: 'profile' };
+  if (j && !juryOwns_(j, { 'Предмет': p.subject, 'Класс': p.cls, 'Язык': p.lang === 'kaz' ? 'каз' : 'рус' })) {
+    return { ok: false, error: 'subject' };
+  }
   var test = loadTest_(p.cls, p.subject, p.lang);
   var res = { ok: true, minutes: Number(getSetting_('Тур1_минут') || 30) };
   if (test) {
@@ -382,6 +401,8 @@ function apiAdmin_(req) {
   var vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, RESULT_HEADERS.length).getValues() : [];
   var now = Date.now();
   var tests = {};
+  var teams = {}; // команда из списка участников (столбец G): ФИО|класс → команда
+  people_().forEach(function (p) { if (p.team) teams[normName_(p.fio) + '|' + p.cls] = p.team; });
   var rows = vals.map(function (v) {
     var o = {};
     RESULT_HEADERS.forEach(function (h, i) { o[h] = v[i] instanceof Date ? v[i].getTime() : v[i]; });
@@ -398,9 +419,11 @@ function apiAdmin_(req) {
     }) : [];
     delete o['Ответы (JSON)']; delete o['Ключ']; delete o['Порядок вопросов'];
     o.key = resultKey_(o);
+    o['Команда'] = teamOf_(o, teams);
     return o;
   });
   var uploads = uploads_();
+  uploads.forEach(function (u) { u['Команда'] = teamOf_(u, teams); });
   var jury = juryList_().map(function (j) {
     return { fio: j.fio, subjects: j.subjects.map(function (s) { return subjectName_(s, 'rus'); }).join(', '), sent: j.sent };
   });
@@ -422,6 +445,20 @@ function juryList_() {
       sent: String(r[5]).trim()
     };
   }).filter(function (j) { return j.fio && j.password && j.subjects.length; });
+}
+
+/**
+ * Команда ученика: район + язык. Язык берётся из столбца «Команда» списка участников, если он заполнен
+ * («русский» / «казахский» или полное название команды), иначе — язык теста.
+ */
+function teamOf_(o, teams) {
+  var d = String(o['Район'] || '—').replace(/\s+/g, ' ').trim();
+  var t = teams[normName_(o['ФИО']) + '|' + String(o['Класс'])] || '';
+  var n = normName_(t);
+  if (/^(рус|орыс|rus)/.test(n) && n.length < 15) return d + ' русский';
+  if (/^(каз|қаз|kaz)/.test(n) && n.length < 15) return d + ' казахский';
+  if (t) return t;
+  return d + ' ' + (o['Язык'] === 'каз' ? 'казахский' : 'русский');
 }
 
 function resultKey_(o) {
@@ -728,7 +765,7 @@ function people_() {
   if (c) return JSON.parse(c);
   var sh = peopleSheet_(), out = [];
   if (sh && sh.getLastRow() > 1) {
-    sh.getRange(2, 1, sh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues().forEach(function (r) {
       var fio = String(r[0]).replace(/\s+/g, ' ').trim();
       if (!fio) return;
       var cls = (String(r[3]).match(/[789]/) || [''])[0];
@@ -736,7 +773,8 @@ function people_() {
       out.push({
         fio: fio, district: String(r[1]).trim(), school: String(r[2]).trim(), cls: cls,
         subject: subjectFromText_(subj),
-        lang: /^(каз|қаз|kaz|kz)/.test(lng) ? 'kaz' : /^(рус|орыс|rus|ru)/.test(lng) ? 'rus' : ''
+        lang: /^(каз|қаз|kaz|kz)/.test(lng) ? 'kaz' : /^(рус|орыс|rus|ru)/.test(lng) ? 'rus' : '',
+        team: String(r[6] || '').replace(/\s+/g, ' ').trim()
       });
     });
   }
@@ -766,7 +804,9 @@ function apiFind_(req) {
   var items = people_().filter(function (p) {
     var n = ' ' + normName_(p.fio);
     return words.every(function (w) { return n.indexOf(' ' + w) >= 0; });
-  }).slice(0, 15);
+  }).slice(0, 15).map(function (p) {
+    return { fio: p.fio, district: p.district, school: p.school, cls: p.cls, subject: p.subject, lang: p.lang };
+  });
   return { ok: true, items: items, total: people_().length };
 }
 

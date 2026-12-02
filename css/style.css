@@ -224,3 +224,5 @@ td.members { font-size: 13px; color: var(--muted); max-width: 520px; }
   .brand { font-size: 15px; }
   .timer b { font-size: 18px; }
 }
+.rules li.rl-head { list-style: none; margin: 12px 0 4px -18px; font-weight: 700; color: var(--primary-2); font-size: 14px; text-transform: uppercase; letter-spacing: .03em; }
+.rules li.rl-head:first-child { margin-top: 0; }

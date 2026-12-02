@@ -207,6 +207,14 @@
   }
   var WARN_MS = 10 * 60000;
 
+  // инструкция всегда на двух языках: сначала казахский, потом русский
+  function rulesBoth(key, fill) {
+    return ['kaz', 'rus'].map(function (l) {
+      return '<li class="rl-head">' + (l === 'kaz' ? 'Қазақ тілінде' : 'На русском языке') + '</li>' +
+        T[l][key].map(function (r) { return '<li>' + esc(fill(r)) + '</li>'; }).join('');
+    }).join('');
+  }
+
   function applyTexts() {
     document.querySelectorAll('[data-t]').forEach(function (el) {
       var v = t(el.getAttribute('data-t')); if (typeof v === 'string') el.textContent = v;
@@ -269,18 +277,92 @@
   function setupPreviewForm() {
     var f = $('regForm');
     $('demoBadge').textContent = 'ПРЕДПРОСМОТР';
-    $('scr-register').querySelector('h1').innerHTML = 'Предпросмотр теста <span class="sub">Только для организатора · ответы никуда не записываются</span>';
+    $('scr-register').querySelector('h1').innerHTML = 'Предпросмотр теста <span class="sub">Для жюри и организатора · ответы никуда не записываются</span>';
     [f.fio, f.district, f.school].forEach(function (el) { el.closest('label').hidden = true; });
-    f.fio.value = 'Организатор (предпросмотр)'; f.district.value = '-'; f.school.value = '-';
+    f.fio.value = 'Предпросмотр'; f.district.value = '-'; f.school.value = '-';
     $('pwWrap').hidden = false;
+    // пока не вошли — класс, предмет и язык выбрать нельзя
+    if (!pvAuth) {
+      [f.cls, f.subject, f.lang].forEach(function (el) { el.disabled = true; });
+      f.querySelector('button[type=submit]').hidden = true;
+    } else { f.jfio.value = pvAuth.fio; }
+    if (!setupPreviewForm.done) { setupPreviewForm.done = true; previewAuthUi(); }
   }
-  async function previewLogin(p, pw) {
+  var pvAuth = null; // { fio, password, subjects, classes, lang }
+  function previewAuthUi() {
+    var f = $('regForm');
+    async function login() {
+      var fio = f.jfio.value.replace(/\s+/g, ' ').trim(), pw = f.pw.value.trim();
+      if (!pw) { showRegError('Введите пароль'); return; }
+      loading(true);
+      var res;
+      try { res = await API.call('preview', { fio: fio, password: pw, check: true }); }
+      catch (e) { loading(false); showRegError(T.rus.errNet); return; }
+      loading(false);
+      if (!res.ok) { showRegError(fio ? 'Неверное ФИО или пароль жюри' : 'Неверный пароль организатора'); return; }
+      showRegError('');
+      pvAuth = { fio: fio, password: pw };
+      // оставить в списках только разрешённое
+      [].forEach.call(f.subject.options, function (o) { if (o.value) o.hidden = o.disabled = res.subjects.indexOf(o.value) < 0; });
+      [].forEach.call(f.cls.options, function (o) { if (o.value) o.hidden = o.disabled = !!(res.classes.length && res.classes.indexOf(o.value) < 0); });
+      [].forEach.call(f.lang.options, function (o) { if (o.value) o.hidden = o.disabled = !!(res.lang && o.value !== res.lang); });
+      [f.cls, f.subject, f.lang].forEach(function (el) {
+        el.disabled = false;
+        var ok = [].filter.call(el.options, function (o) { return o.value && !o.disabled; });
+        if (!el.value || el.selectedOptions[0].disabled) el.value = ok.length === 1 ? ok[0].value : '';
+      });
+      $('pvWho').textContent = res.admin ? '✔ Организатор — доступны все предметы' :
+        '✔ ' + res.fio + ' — доступно: ' + res.subjects.map(function (s) { return SUBJ[s]; }).join(', ');
+      $('pvWho').hidden = false;
+      f.jfio.disabled = f.pw.disabled = true; $('btnPvLogin').hidden = true;
+      f.querySelector('button[type=submit]').hidden = false;
+    }
+    $('btnPvLogin').addEventListener('click', login);
+    f.pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); login(); } });
+    // подсказки ФИО жюри
+    var inp = f.jfio, list = $('pvList'), items = [], active = -1, timer = null, seq = 0;
+    function close() { list.hidden = true; active = -1; }
+    function draw() {
+      list.innerHTML = items.length ? items.map(function (j, i) {
+        return '<li role="option" data-i="' + i + '"' + (i === active ? ' class="active"' : '') + '><div class="s-name">' + esc(j.fio) +
+          '</div><div class="s-meta">' + esc(j.subjects) + '</div></li>';
+      }).join('') : '<li class="s-none">Нет в списке жюри</li>';
+      list.hidden = false;
+    }
+    function pick(i) { if (!items[i]) return; inp.value = items[i].fio; close(); f.pw.focus(); }
+    inp.addEventListener('input', function () {
+      clearTimeout(timer); var q = inp.value.trim();
+      if (!q) { seq++; close(); return; }
+      timer = setTimeout(async function () {
+        var my = ++seq, res;
+        try { res = await API.call('juryFind', { q: q }); } catch (e) { return; }
+        if (my !== seq || !res.ok) return;
+        items = res.items || []; active = items.length ? 0 : -1; draw();
+      }, 250);
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') e.preventDefault();
+      if (list.hidden || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; draw(); }
+      else if (e.key === 'Enter') pick(active < 0 ? 0 : active);
+      else if (e.key === 'Escape') close();
+    });
+    list.addEventListener('mousedown', function (e) {
+      e.preventDefault(); var li = e.target.closest('li[data-i]'); if (li) pick(Number(li.getAttribute('data-i')));
+    });
+    inp.addEventListener('blur', function () { setTimeout(close, 150); });
+  }
+  async function previewLogin(p) {
+    if (!pvAuth) { showRegError('Сначала войдите'); return; }
     loading(true);
     var res;
-    try { res = await API.call('preview', { password: pw, profile: p }); }
+    try { res = await API.call('preview', { fio: pvAuth.fio, password: pvAuth.password, profile: p }); }
     catch (e) { loading(false); showRegError(T.rus.errNet); return; }
     loading(false);
-    if (!res.ok) { showRegError(res.error === 'password' ? 'Неверный пароль организатора' : T.rus.errNet); return; }
+    if (!res.ok) {
+      showRegError(res.error === 'password' ? 'Неверное ФИО или пароль' : res.error === 'subject' ? 'Этот предмет / класс / язык вам недоступен' : T.rus.errNet);
+      return;
+    }
     if (res.noTest && !res.taskUrl) { showRegError(T.rus.errNoTest); return; }
     // своё «время туров», начиная с этой минуты (длительности — как в настройках)
     var real = config.windows, n = API.now(), m = (res.minutes || 30) * 60000;
@@ -422,7 +504,7 @@
       showRegError(T[p.lang].errNoTest); return;
     }
     showRegError('');
-    if (PREVIEW) { previewLogin(p, f.pw.value); return; }
+    if (PREVIEW) { previewLogin(p); return; }
     S = { profile: p }; persist();
     applyTexts();
     lobby();
@@ -437,12 +519,12 @@
       (p.lang === 'kaz' ? 'қазақ тілі' : 'русский язык') + ' · ' + p.school + ', ' + p.district;
     $('t1time').textContent = hhmm(w.t1start) + '–' + hhmm(w.t1end);
     $('t2time').textContent = hhmm(w.t2start) + '–' + hhmm(w.t2end);
-    $('t1rules').innerHTML = t('rules1').map(function (r) {
-      return '<li>' + esc(r.replace('{n}', 20).replace('{a}', hhmm(w.t1start)).replace('{b}', hhmm(w.t1end)).replace('{m}', config.minutes || 30)) + '</li>';
-    }).join('');
-    $('t2rules').innerHTML = t('rules2').map(function (r) {
-      return '<li>' + esc(r.replace('{a}', hhmm(w.t2start)).replace('{b}', hhmm(w.t2end)).replace('{c}', hhmm(w.t2upload))) + '</li>';
-    }).join('');
+    $('t1rules').innerHTML = rulesBoth('rules1', function (r) {
+      return r.replace('{n}', 20).replace('{a}', hhmm(w.t1start)).replace('{b}', hhmm(w.t1end)).replace('{m}', config.minutes || 30);
+    });
+    $('t2rules').innerHTML = rulesBoth('rules2', function (r) {
+      return r.replace('{a}', hhmm(w.t2start)).replace('{b}', hhmm(w.t2end)).replace('{c}', hhmm(w.t2upload));
+    });
     show('lobby');
     lobbyTick();
     clearInterval(tickTimer); tickTimer = setInterval(lobbyTick, 1000);
@@ -763,7 +845,7 @@
     clearInterval(tickTimer);
     applyTexts();
     show('tour2');
-    $('uploadRules').innerHTML = t('uploadRules').map(function (r) { return '<li>' + esc(r.replace('{mb}', CFG.MAX_PDF_MB || 20)) + '</li>'; }).join('');
+    $('uploadRules').innerHTML = rulesBoth('uploadRules', function (r) { return r.replace('{mb}', CFG.MAX_PDF_MB || 20); });
     await tour2Refresh();
   }
   function previewTour2() {
