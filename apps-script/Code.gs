@@ -18,7 +18,7 @@ var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Пр�
 
 var RESULT_HEADERS = ['ID', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык',
   'Начало', 'Последнее сохранение', 'Срок', 'Статус', 'Правильно', 'Неправильно', 'Без ответа',
-  'Всего', 'Процент', 'Уходы со страницы', 'Ответы (JSON)', 'Ключ', 'Порядок вопросов'];
+  'Всего', 'Процент', 'Уходы со страницы', 'Ответы (JSON)', 'Ключ', 'Порядок вопросов', 'Баллы 2 тура'];
 var COL = {};
 RESULT_HEADERS.forEach(function (h, i) { COL[h] = i + 1; });
 
@@ -55,7 +55,7 @@ function subjectFromText_(s) {
   if (/матем|math/.test(n)) return 'math';
   if (/физ|phys/.test(n)) return 'physics';
   if (/хим|chem/.test(n)) return 'chemistry';
-  if (/биол|bio/.test(n)) return 'biology';
+  if (/биол|билог|bio/.test(n)) return 'biology';
   if (/геогр|geo/.test(n)) return 'geography';
   return '';
 }
@@ -83,6 +83,9 @@ function setup() {
   if (rs.getLastRow() < 1) {
     rs.getRange(1, 1, 1, RESULT_HEADERS.length).setValues([RESULT_HEADERS]).setFontWeight('bold');
     rs.setFrozenRows(1);
+  } else if (rs.getRange(1, COL['Баллы 2 тура']).getValue() !== 'Баллы 2 тура') {
+    // новый столбец: сюда организатор вписывает баллы за 2 тур после проверки PDF
+    rs.getRange(1, COL['Баллы 2 тура']).setValue('Баллы 2 тура').setFontWeight('bold').setBackground('#fff4c2');
   }
   var t2 = ss.getSheetByName(SH_TOUR2) || ss.insertSheet(SH_TOUR2);
   if (t2.getLastRow() < 1) {

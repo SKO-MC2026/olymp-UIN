@@ -54,6 +54,10 @@
       doneTitle: 'Тест завершён', doneText: 'Ваши ответы сохранены. Ожидайте начала 2 тура.',
       timeOverTitle: 'Время вышло', timeOverText: 'Тест закрыт. Все ответы, которые вы успели отметить, сохранены.',
       score: 'Результат: {c} из {t} ({p}%)',
+      shieldFs: 'Тест идёт в полноэкранном режиме. Выход из него фиксируется как нарушение.',
+      shieldFsBtn: 'Вернуться к тесту (полный экран)',
+      shieldBack: 'Вы ушли со страницы теста (или нажали Win / PrintScreen). Это фиксируется как нарушение.',
+      shieldBtn: 'Вернуться к тесту',
       leaveWarn: 'Вы покинули страницу теста. Это фиксируется!', noCopy: 'Копирование запрещено',
       confirmChange: 'Выйти и зарегистрировать другого участника на этом компьютере?', yes: 'Да', no: 'Отмена',
       errNet: 'Нет связи с сервером. Проверьте интернет и попробуйте снова.',
@@ -105,6 +109,10 @@
       doneTitle: 'Тест аяқталды', doneText: 'Жауаптарыңыз сақталды. 2-турдың басталуын күтіңіз.',
       timeOverTitle: 'Уақыт бітті', timeOverText: 'Тест жабылды. Үлгерген барлық жауаптарыңыз сақталды.',
       score: 'Нәтиже: {t} сұрақтың {c} дұрыс ({p}%)',
+      shieldFs: 'Тест толық экран режимінде өтеді. Одан шығу бұзушылық ретінде тіркеледі.',
+      shieldFsBtn: 'Тестке оралу (толық экран)',
+      shieldBack: 'Сіз тест бетінен шықтыңыз (немесе Win / PrintScreen бастыңыз). Бұл бұзушылық ретінде тіркеледі.',
+      shieldBtn: 'Тестке оралу',
       leaveWarn: 'Сіз тест бетінен шықтыңыз. Бұл тіркеледі!', noCopy: 'Көшіруге тыйым салынған',
       confirmChange: 'Шығып, осы компьютерде басқа қатысушыны тіркейсіз бе?', yes: 'Иә', no: 'Болдырмау',
       errNet: 'Сервермен байланыс жоқ. Интернетті тексеріп, қайталап көріңіз.',
@@ -135,6 +143,7 @@
   function show(name) {
     ['closed', 'register', 'lobby', 'test', 'done', 'tour2'].forEach(function (n) { $('scr-' + n).hidden = n !== name; });
     $('timerBox').hidden = name !== 'test';
+    if (name !== 'test') { $('shield').hidden = true; if (typeof exitFull === 'function') exitFull(); }
     if (name !== 'tour2') clearInterval(tour2.timer);
     document.body.classList.toggle('in-test', name === 'test');
     window.scrollTo(0, 0);
@@ -462,7 +471,7 @@
       $('regForm').reset(); if (PREVIEW) setupPreviewForm(); applyTexts(); show('register');
     }
   });
-  $('btnStart').addEventListener('click', function () { startTest(false); });
+  $('btnStart').addEventListener('click', function () { enterFull(); startTest(false); });
   $('btnTour2').addEventListener('click', tour2);
   $('btnDoneBack').addEventListener('click', lobby);
   $('btnT2Back').addEventListener('click', function () { clearInterval(tour2.timer); lobby(); });
@@ -503,6 +512,10 @@
     S.attempt = a; persist();
     cur = Math.min(a.cur, a.order.length - 1);
     show('test');
+    // водяной знак с ФИО — виден на любом фото/скриншоте экрана
+    var wm = esc(S.profile.fio + ' · ' + S.profile.school);
+    $('watermark').innerHTML = new Array(40).join('<span>' + wm + '</span>');
+    if (FS_OK && !isFull()) setTimeout(function () { if (!isFull()) shieldOn(false); }, 600);
     buildNav();
     renderQ();
     tick();
@@ -661,20 +674,77 @@
     }
   });
   document.addEventListener('keyup', function (e) {
-    if (inTest() && (e.key || '').toLowerCase() === 'printscreen' && navigator.clipboard) {
-      try { navigator.clipboard.writeText(''); } catch (x) { }
+    if (!inTest()) return;
+    var k = (e.key || '').toLowerCase();
+    if (k === 'printscreen') {
+      if (navigator.clipboard) { try { navigator.clipboard.writeText(''); } catch (x) { } }
+      shieldOn(true);
     }
   });
-  // уходы со страницы
+
+  // ---------------------------------------------------------------- полный экран и защита от скриншотов
+  var FS_OK = document.fullscreenEnabled !== false &&
+    !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function enterFull() {
+    if (!FS_OK || isFull()) return;
+    var el = document.documentElement;
+    // если браузер не даёт полный экран — не блокируем ученика, тест идёт в обычном окне
+    var fail = function () { FS_OK = false; if (inTest() && !$('shield').hidden && document.hasFocus()) $('shield').hidden = true; };
+    try {
+      var p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen();
+      if (p && p.catch) p.catch(fail);
+    } catch (e) { fail(); }
+  }
+  function exitFull() {
+    if (!isFull()) return;
+    try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { }
+  }
+  function countLeave() {
+    if (!S.attempt || S.attempt.finished) return;
+    var n = Date.now();
+    if (countLeave.last && n - countLeave.last < 1500) return; // одно нарушение — один раз
+    countLeave.last = n;
+    S.attempt.leaves = (S.attempt.leaves || 0) + 1; persist(); dirty = true;
+  }
+  // экран-заглушка: закрывает вопросы, когда ученик уходит со страницы, нажимает Win / PrintScreen
+  // или выходит из полноэкранного режима — так на скриншоте вопросов не будет
+  function shieldOn(leave) {
+    if (!inTest()) return;
+    if (leave) countLeave();
+    var needFs = FS_OK && !isFull();
+    $('shieldText').textContent = t(needFs ? 'shieldFs' : 'shieldBack');
+    $('btnShield').textContent = t(needFs ? 'shieldFsBtn' : 'shieldBtn');
+    $('shield').hidden = false;
+  }
+  function shieldOff() {
+    if (FS_OK && !isFull()) { shieldOn(false); return; }
+    $('shield').hidden = true;
+    tick();
+  }
+  $('btnShield').addEventListener('click', function () {
+    enterFull();
+    setTimeout(function () {
+      if (FS_OK && !isFull()) FS_OK = false; // браузер не поддерживает полный экран — не блокируем
+      shieldOff();
+    }, 1000);
+  });
+  window.addEventListener('blur', function () { if (inTest()) shieldOn(true); });
+  window.addEventListener('focus', function () { if (inTest() && !$('shield').hidden) toast(t('leaveWarn'), 4000); });
   document.addEventListener('visibilitychange', function () {
     if (!inTest() || !S.attempt) return;
-    if (document.hidden) {
-      S.attempt.leaves = (S.attempt.leaves || 0) + 1; persist(); dirty = true;
-    } else {
-      toast(t('leaveWarn'), 4000);
-      tick();
-    }
+    if (document.hidden) shieldOn(true); else tick();
   });
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
+    document.addEventListener(ev, function () {
+      if (!inTest()) return;
+      if (!isFull()) shieldOn(true); else if (document.hasFocus()) $('shield').hidden = true;
+    });
+  });
+  // клавиша Windows (Win+Shift+S — «Ножницы»): сразу прячем вопросы
+  document.addEventListener('keydown', function (e) {
+    if (inTest() && (e.key === 'Meta' || e.key === 'OS' || e.metaKey)) shieldOn(true);
+  }, true);
   window.addEventListener('beforeunload', function (e) {
     if (inTest() && dirty) { e.preventDefault(); e.returnValue = ''; }
   });

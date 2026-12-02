@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Олимпиада «У истоков наук»</title>
-  <link rel="stylesheet" href="css/style.css?v=20261202b">
+  <link rel="stylesheet" href="css/style.css?v=20261202c">
 </head>
 <body>
   <header class="topbar">
@@ -120,6 +120,7 @@
 
     <!-- 3. Тест -->
     <section id="scr-test" class="screen test-layout no-copy" hidden>
+      <div id="watermark" class="watermark" aria-hidden="true"></div>
       <nav class="qnav card" id="qnav" aria-label="Вопросы"></nav>
       <article class="card qcard">
         <div class="qhead">
@@ -189,6 +190,14 @@
     </section>
 
     <div id="loading" class="loading"><div class="spinner"></div></div>
+    <!-- закрывает вопросы при уходе со страницы / выходе из полного экрана -->
+    <div id="shield" class="shield no-copy" hidden>
+      <div class="shield-box">
+        <div class="big-icon lock">🔒</div>
+        <p id="shieldText"></p>
+        <button class="btn primary big" id="btnShield"></button>
+      </div>
+    </div>
   </main>
 
   <!-- модальное окно -->
@@ -203,9 +212,9 @@
   </div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/config.js?v=20261202b"></script>
-  <script src="js/demo-data.js?v=20261202b"></script>
-  <script src="js/api.js?v=20261202b"></script>
-  <script src="js/app.js?v=20261202b"></script>
+  <script src="js/config.js?v=20261202c"></script>
+  <script src="js/demo-data.js?v=20261202c"></script>
+  <script src="js/api.js?v=20261202c"></script>
+  <script src="js/app.js?v=20261202c"></script>
 </body>
 </html>

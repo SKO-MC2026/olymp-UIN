@@ -163,6 +163,14 @@ math { font-size: 1.15em; math-style: normal; }
 /* ---------- готово ---------- */
 .big-icon { width: 72px; height: 72px; border-radius: 50%; background: var(--ok-soft); color: var(--ok);
   font-size: 40px; display: grid; place-items: center; margin: 4px auto 12px; }
+.inline-sel { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0; }
+.inline-sel select { width: auto; margin: 0; padding: 6px 10px; }
+td.members { font-size: 13px; color: var(--muted); max-width: 520px; }
+.shield { position: fixed; inset: 0; z-index: 48; background: #1c2430; color: #fff; display: grid; place-items: center; padding: 20px; }
+.shield-box { max-width: 520px; text-align: center; }
+.shield-box p { font-size: 20px; font-weight: 600; margin: 0 0 22px; }
+.watermark { position: fixed; inset: -20%; z-index: 15; pointer-events: none; overflow: hidden; transform: rotate(-24deg);
+  display: flex; flex-wrap: wrap; align-content: space-around; gap: 70px 90px; color: rgba(31, 95, 191, .07); font-weight: 700; font-size: 22px; white-space: nowrap; }
 .big-icon.lock { background: var(--primary-soft); font-size: 34px; }
 .count-boxes { display: flex; justify-content: center; gap: 12px; margin: 18px 0 22px; flex-wrap: wrap; }
 .count-boxes div { background: var(--primary); color: #fff; border-radius: 12px; min-width: 92px; padding: 12px 8px 10px; }

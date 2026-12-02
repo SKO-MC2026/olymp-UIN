@@ -47,8 +47,43 @@
     });
   }
 
-  var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Процент', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы'];
+  var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Процент', 'Баллы 2 тура', 'Итого', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы'];
+  function num(v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
+  // личный балл = правильные ответы 1 тура + баллы 2 тура
+  function addTotals() {
+    data.results.forEach(function (r) {
+      r['Баллы 2 тура'] = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
+      r['Итого'] = Math.round((num(r['Правильно']) + num(r['Баллы 2 тура'])) * 100) / 100;
+    });
+  }
+  // командный зачёт: сумма баллов участников команды (район или школа)
+  function teams() {
+    var by = $('teamBy').value, g = {};
+    data.results.forEach(function (r) {
+      var k = String(r[by] || '—').trim();
+      var t = g[k] = g[k] || { name: k, district: r['Район'], n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [] };
+      t.n++; t.t1 += num(r['Правильно']); t.t2 += num(r['Баллы 2 тура']); t.total += r['Итого']; t.pct += num(r['Процент']);
+      t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + r['Итого'] + ')');
+    });
+    var list = Object.keys(g).map(function (k) { var t = g[k]; t.pct = Math.round(t.pct / t.n * 10) / 10; t.total = Math.round(t.total * 100) / 100; return t; });
+    list.sort(function (a, b) { return b.total - a.total || b.pct - a.pct || a.name.localeCompare(b.name, 'ru'); });
+    list.forEach(function (t, i) { t.place = i && t.total === list[i - 1].total ? list[i - 1].place : i + 1; });
+    return list;
+  }
+  function renderTeams() {
+    var by = $('teamBy').value, list = teams();
+    $('tTeam').innerHTML = '<thead><tr><th>Место</th><th>' + (by === 'Школа' ? 'Школа' : 'Район / город') + '</th>' +
+      (by === 'Школа' ? '<th>Район</th>' : '') + '<th>Участников</th><th>Баллы 1 тура</th><th>Баллы 2 тура</th><th>Итого</th><th>Средний % теста</th><th>Состав</th></tr></thead><tbody>' +
+      list.map(function (t) {
+        var medal = t.place === 1 ? '🥇 ' : t.place === 2 ? '🥈 ' : t.place === 3 ? '🥉 ' : '';
+        return '<tr><td class="num">' + medal + t.place + '</td><td><b>' + esc(t.name) + '</b></td>' + (by === 'Школа' ? '<td>' + esc(t.district) + '</td>' : '') +
+          '<td class="num">' + t.n + '</td><td class="num">' + t.t1 + '</td><td class="num">' + t.t2 + '</td><td class="num"><b>' + t.total + '</b></td>' +
+          '<td class="num">' + t.pct + '%</td><td class="members">' + esc(t.members.join('; ')) + '</td></tr>';
+      }).join('') + '</tbody>';
+  }
   function render() {
+    addTotals();
+    renderTeams();
     var rows = filtered();
     var done = rows.filter(function (r) { return r['Статус'] !== 'идёт тест'; }).length;
     var avg = rows.length ? rows.reduce(function (s, r) { return s + (Number(r['Процент']) || 0); }, 0) / rows.length : 0;
@@ -85,7 +120,7 @@
       }).join('') + '</tbody>';
   }
 
-  ['fCls', 'fSubj', 'fLang'].forEach(function (id) { $(id).addEventListener('change', render); });
+  ['fCls', 'fSubj', 'fLang', 'teamBy'].forEach(function (id) { $(id).addEventListener('change', render); });
   $('fText').addEventListener('input', render);
   $('btnRefresh').addEventListener('click', loadData);
   $('auto').addEventListener('change', function () {
@@ -103,15 +138,25 @@
     var wb = XLSX.utils.book_new();
 
     // Лист 1: итоги 1 тура
-    var head = ['№', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Всего вопросов', 'Процент', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы'];
+    var head = ['№', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Всего вопросов', 'Процент', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Баллы 2 тура', 'Итого'];
     var aoa = [head].concat(all.map(function (r, i) {
       return [i + 1, r['ФИО'], r['Район'], r['Школа'], Number(r['Класс']), r['Предмет'], r['Язык'], r['Правильно'], r['Неправильно'],
-        r['Без ответа'], r['Всего'], (Number(r['Процент']) || 0) / 100, r['Статус'], fmtTime(r['Начало']), fmtTime(r['Последнее сохранение']), r['Уходы со страницы']];
+        r['Без ответа'], r['Всего'], (Number(r['Процент']) || 0) / 100, r['Статус'], fmtTime(r['Начало']), fmtTime(r['Последнее сохранение']), r['Уходы со страницы'],
+        r['Баллы 2 тура'], r['Итого']];
     }));
     var ws = XLSX.utils.aoa_to_sheet(aoa);
     for (var i = 1; i < aoa.length; i++) { var c = ws[XLSX.utils.encode_cell({ r: i, c: 11 })]; if (c) c.z = '0.0%'; }
-    ws['!cols'] = [5, 32, 18, 28, 7, 14, 6, 11, 13, 11, 10, 10, 13, 10, 12, 10].map(function (w) { return { wch: w }; });
-    ws['!autofilter'] = { ref: 'A1:P' + aoa.length };
+    ws['!cols'] = [5, 32, 18, 28, 7, 14, 6, 11, 13, 11, 10, 10, 13, 10, 12, 10, 12, 8].map(function (w) { return { wch: w }; });
+    ws['!autofilter'] = { ref: 'A1:R' + aoa.length };
+
+    // Лист 0: командный зачёт (первым листом)
+    var by = $('teamBy').value;
+    var ta = [['Место', by === 'Школа' ? 'Школа' : 'Район / город', 'Район', 'Участников', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Средний % теста', 'Состав']]
+      .concat(teams().map(function (t) { return [t.place, t.name, t.district, t.n, t.t1, t.t2, t.total, t.pct / 100, t.members.join('; ')]; }));
+    var wsT = XLSX.utils.aoa_to_sheet(ta);
+    for (var k = 1; k < ta.length; k++) { var cp = wsT[XLSX.utils.encode_cell({ r: k, c: 7 })]; if (cp) cp.z = '0.0%'; }
+    wsT['!cols'] = [7, 34, 22, 11, 12, 12, 9, 14, 120].map(function (w) { return { wch: w }; });
+    XLSX.utils.book_append_sheet(wb, wsT, 'Командный зачёт');
     XLSX.utils.book_append_sheet(wb, ws, '1 тур — итоги');
 
     // Лист 2: по вопросам (+ / - / пусто), номера — как в исходном тесте

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Результаты олимпиады</title>
-  <link rel="stylesheet" href="css/style.css?v=20261202b">
+  <link rel="stylesheet" href="css/style.css?v=20261202c">
   <style>
     main { max-width: 1400px; }
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
@@ -58,6 +58,17 @@
         <p class="muted" id="updated"></p>
       </div>
       <div class="card wide">
+        <div class="tour-head">
+          <h2>🏆 Командный зачёт</h2>
+          <label class="inline-sel">Команда —
+            <select id="teamBy"><option value="Район">район / город</option><option value="Школа">школа</option></select>
+          </label>
+        </div>
+        <p class="muted">Балл ученика = правильные ответы 1 тура + «Баллы 2 тура» (столбец в Google Таблице, лист «Результаты_1_тур»,
+          вписывается после проверки PDF). Балл команды — сумма баллов её участников.</p>
+        <div class="tbl-wrap"><table class="res" id="tTeam"></table></div>
+      </div>
+      <div class="card wide">
         <h2>1 тур — тестирование</h2>
         <div class="tbl-wrap"><table class="res" id="t1"></table></div>
       </div>
@@ -70,9 +81,9 @@
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script src="js/config.js?v=20261202b"></script>
-  <script src="js/demo-data.js?v=20261202b"></script>
-  <script src="js/api.js?v=20261202b"></script>
-  <script src="js/admin.js?v=20261202b"></script>
+  <script src="js/config.js?v=20261202c"></script>
+  <script src="js/demo-data.js?v=20261202c"></script>
+  <script src="js/api.js?v=20261202c"></script>
+  <script src="js/admin.js?v=20261202c"></script>
 </body>
 </html>

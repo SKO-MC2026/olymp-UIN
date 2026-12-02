@@ -209,6 +209,25 @@ def docx_stream(path):
             rels[rel.get('Id')] = rel.get('Target')
     except KeyError:
         pass
+    # форматы автонумерации Word: numId -> {уровень: (numFmt, lvlText)}
+    num_fmt = {}
+    try:
+        nx = ET.fromstring(z.read('word/numbering.xml'))
+        absd = {}
+        for an in nx.findall(W + 'abstractNum'):
+            lv = {}
+            for l in an.findall(W + 'lvl'):
+                f = l.find(W + 'numFmt'); tx = l.find(W + 'lvlText')
+                lv[l.get(W + 'ilvl')] = (f.get(W + 'val') if f is not None else 'decimal',
+                                         tx.get(W + 'val') if tx is not None else '%1.')
+            absd[an.get(W + 'abstractNumId')] = lv
+        for nm in nx.findall(W + 'num'):
+            a = nm.find(W + 'abstractNumId')
+            if a is not None:
+                num_fmt[nm.get(W + 'numId')] = absd.get(a.get(W + 'val'), {})
+    except KeyError:
+        pass
+    letter_count = {}
     root_stream = Stream()
     cur = [root_stream]
 
@@ -320,8 +339,20 @@ def docx_stream(path):
                 inline(c)
 
     def para(p):
-        if p.find(W + 'pPr/' + W + 'numPr') is not None:
-            cur[0].text(NUM_MARK)
+        npr = p.find(W + 'pPr/' + W + 'numPr')
+        if npr is not None:
+            nid = npr.find(W + 'numId'); il = npr.find(W + 'ilvl')
+            nid = nid.get(W + 'val') if nid is not None else ''
+            il = il.get(W + 'val') if il is not None else '0'
+            fmt, lvl_text = num_fmt.get(nid, {}).get(il, ('decimal', '%1.'))
+            if fmt in ('upperLetter', 'lowerLetter', 'russianUpper', 'russianLower'):
+                # список вариантов «A) …» — пишем саму букву, как её видит ученик
+                k = (nid, il); i = letter_count.get(k, 0); letter_count[k] = i + 1
+                abc = 'ABCDEFGH' if 'Letter' in fmt else 'АБВГДЕЖЗ'
+                ch = abc[i % len(abc)]
+                cur[0].text(lvl_text.replace('%' + str(int(il) + 1), ch.lower() if 'lower' in fmt else ch) + ' ')
+            else:
+                cur[0].text(NUM_MARK)
         inline(p)
         cur[0].text('\n')
 
@@ -444,6 +475,7 @@ def pdf_code_fix(st):
 # ---------------------------------------------------------------- разбиение на вопросы
 LAT = [('A', 'А'), ('B', 'В'), ('C', 'С'), ('D',), ('E', 'Е')]
 KAZ = [('А', 'A'), ('Ә',), ('Б',), ('В', 'B'), ('Г',), ('Д',)]
+RUS = [('А', 'A'), ('Б',), ('В', 'B'), ('Г',), ('Д',)]   # русский алфавит: А) Б) В) Г)
 
 
 def marker_re(letters):
@@ -472,9 +504,21 @@ def find_options(s, scheme, start=0):
     return found
 
 
+def find_options_dot(s, scheme):
+    """Варианты вида «A. текст» — только в начале строки."""
+    found, pos = [], 0
+    for letters in scheme:
+        m = re.compile(r'(?:^|(?<=\n))[ \t]*([%s])\s?\.' % ''.join(letters)).search(s, pos)
+        if not m or (found and s.count('\n', found[-1][1], m.start()) > 6):
+            break
+        found.append((m.start(1), m.end()))
+        pos = m.end()
+    return found
+
+
 def split_questions(st, expected=20):
     s = st.value()
-    scheme = KAZ if re.search(r'Ә\s?\)', s) else LAT
+    scheme = KAZ if re.search(r'Ә\s?\)', s) else RUS if re.search(r'Б\s?\)', s) else LAT
     starts = []
     # 1) явная нумерация «1.» в начале строки (перед номером может стоять картинка)
     pos = 0
@@ -482,7 +526,14 @@ def split_questions(st, expected=20):
         m = re.compile(r'(?:^|\n)((?:%s\d+%s|[ \t %s])*)%d\s*(?:[.)]|(?=%s))'
                        % (PH_OPEN, PH_CLOSE, NUM_MARK, n, PH_OPEN)).search(s, pos)
         if not m:
-            break
+            # этот вопрос пронумерован автонумерацией Word, а остальные — вручную
+            m = re.compile(NUM_MARK).search(s, pos)
+            nxt = re.compile(r'(?:^|\n)\s*%d\s*[.)]' % (n + 1)).search(s, pos)
+            if not m or (nxt and nxt.start() < m.start()):
+                break
+            starts.append((m.start(), m.end(), ''))
+            pos = m.end()
+            continue
         starts.append((m.start(), m.end(), m.group(1)))
         pos = m.end()
     if len(starts) < expected:
@@ -495,6 +546,8 @@ def split_questions(st, expected=20):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(s)
         chunk = s[b:end]
         opts = find_options(chunk, scheme)
+        if len(opts) < 3:
+            opts = find_options_dot(chunk, scheme)
         if len(opts) < 3:
             stem_txt = prefix + chunk
             if i == len(starts) - 1:
