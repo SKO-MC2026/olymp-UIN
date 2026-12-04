@@ -152,6 +152,20 @@ math { font-size: 1.15em; math-style: normal; }
 }
 .opt.selected { border-color: var(--primary); background: var(--primary-soft); }
 .opt.selected .letter { background: var(--primary); border-color: var(--primary); color: #fff; }
+/* предпросмотр для жюри/организатора: ключи */
+.opt.key { border-color: #2f9e5b; background: #e7f6ec; }
+.opt.key .letter { background: #2f9e5b; border-color: #2f9e5b; color: #fff; }
+.opt.key::after { content: '✓ правильный'; margin-left: auto; color: #19713a; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.opt.wrong { border-color: #d64545; background: #fdecec; }
+.opt.wrong .letter { background: #d64545; border-color: #d64545; color: #fff; }
+.opt.wrong::after { content: '✗ неверно'; margin-left: auto; color: #b02a2a; font-weight: 700; font-size: 15px; white-space: nowrap; }
+.key-bar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-top: 14px; padding: 10px 14px;
+  border: 1px dashed #9fb3cc; border-radius: 10px; background: #f7f9fc; font-size: 15px; }
+.key-bar label { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+.key-bar input { width: auto; margin: 0; }
+.k-ok-t { color: #19713a; } .k-bad-t { color: #b02a2a; }
+.qnav button.k-ok { background: #2f9e5b; border-color: #2f9e5b; color: #fff; }
+.qnav button.k-bad { background: #d64545; border-color: #d64545; color: #fff; }
 .qfoot { display: flex; justify-content: space-between; margin-top: auto; padding-top: 22px; gap: 12px; }
 .finish-row { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; text-align: right; }
 

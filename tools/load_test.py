@@ -106,8 +106,7 @@ def student(i, args, url, stats, tests, results):
     rec['stage'] = 'final'
     fin = None
     for _ in range(3):  # как finish() в браузере, потом фоновые повторы
-        fin = call(url, stats, 'final', {'id': rec['id'], 'answers': rec['answers'], 'final': True, 'leaves': 0, 'lt': True}, tries=6) \
-            if False else call_final(url, stats, rec)
+        fin = call_final(url, stats, rec)
         if fin and fin.get('ok'):
             break
         time.sleep(5)

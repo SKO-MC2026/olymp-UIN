@@ -69,6 +69,7 @@ function subjectFromText_(s) {
 // ------------------------------------------------------------------ установка
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  resetRowCounters_();
   ss.setSpreadsheetTimeZone('Asia/Almaty');
 
   var st = ss.getSheetByName(SH_SETTINGS) || ss.insertSheet(SH_SETTINGS);
@@ -189,6 +190,7 @@ function checkFiles() {
  * чтобы в 10:00 вопросы открывались у всех быстро.
  */
 function warmUp() {
+  resetRowCounters_(); // если строки репетиции удалили вручную — начнём сразу под последней строкой
   var cache = CacheService.getScriptCache();
   cache.removeAll(['people', 'available', 'tasks', 'lists']);
   var tasks = taskIndex_();
@@ -286,16 +288,24 @@ function apiStart_(req) {
     rec = readRow_(sh, row);
   } else {
     if (now >= w.t1end) return { ok: false, error: 'finished', windows: w };
-    var lock = LockService.getScriptLock();
-    lock.waitLock(28000);
-    try {
-      row = findRow_(sh, COL['Ключ'], key);
-      if (row) {
-        rec = readRow_(sh, row);
-      } else {
+    // Без общей очереди (раньше 150 учеников ждали друг друга до 2 минут). Повторный запрос того же ученика
+    // (двойной клик, повтор после обрыва) не создаёт вторую строку: «заявка» на ключ в кэше, побеждает одна.
+    var cache = CacheService.getScriptCache(), ck = 'claim:' + sh.getSheetId() + ':' + key; // id листа: после очистки теста старые заявки не мешают
+    var claim = cache.get(ck), id = null;
+    if (!claim) {
+      var mine = newId_();
+      cache.put(ck, mine, 21600);
+      Utilities.sleep(300);
+      claim = cache.get(ck) || mine;
+      if (claim === mine) id = mine;
+    }
+    if (!id) { // строку создаёт другой запрос этого же ученика — ждём её
+      for (var t = 0; t < 16 && !row; t++) { Utilities.sleep(600); row = findRow_(sh, COL['ID'], claim) || findRow_(sh, COL['Ключ'], key); }
+      if (!row) { cache.remove(ck); return { ok: false, error: 'server', message: 'busy' }; } // браузер повторит
+      rec = readRow_(sh, row);
+    } else {
         var minutes = Number(getSetting_('Тур1_минут') || 30);
         var deadline = Math.min(now + minutes * 60000, w.t1end);
-        var id = Utilities.getUuid().slice(0, 8);
         var vals = new Array(RESULT_HEADERS.length).fill('');
         vals[COL['ID'] - 1] = id;
         vals[COL['ФИО'] - 1] = p.fio; vals[COL['Район'] - 1] = p.district; vals[COL['Школа'] - 1] = p.school;
@@ -309,11 +319,12 @@ function apiStart_(req) {
         vals[COL['Уходы со страницы'] - 1] = 0;
         vals[COL['Ответы (JSON)'] - 1] = '{}';
         vals[COL['Ключ'] - 1] = key;
-        sh.appendRow(vals);
+        // appendRow из многих запросов сразу теряет строки (проверено нагрузочным тестом) — номер строки выдаём
+        // под коротким замком, а пишем параллельно, каждый в свою строку
+        sh.getRange(allocRow_(sh), 1, 1, RESULT_HEADERS.length).setValues([vals]);
         SpreadsheetApp.flush();
         rec = { id: id, deadline: deadline, status: 'идёт тест', answers: {} };
-      }
-    } finally { lock.releaseLock(); }
+    }
   }
   var finished = rec.status === 'завершён' || now > rec.deadline + 60000;
   return {
@@ -341,23 +352,17 @@ function apiSave_(req) {
   var test = loadTest_(rec.cls, rec.subjectCode, rec.lang);
   var answers = (late && !acceptLate) ? rec.answers : sanitizeAnswers_(req.answers, test);
   var sc = score_(test, answers);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(25000);
-  try {
-    var updates = {};
-    updates['Последнее сохранение'] = new Date(now);
-    updates['Правильно'] = sc.correct; updates['Неправильно'] = sc.wrong;
-    updates['Без ответа'] = sc.empty; updates['Всего'] = sc.total;
-    updates['Процент'] = sc.percent;
-    updates['Ответы (JSON)'] = JSON.stringify(answers);
-    if (req.leaves != null) updates['Уходы со страницы'] = Number(req.leaves) || 0;
-    if (req.order) updates['Порядок вопросов'] = String(req.order).slice(0, 200);
-    if (req.final || late) updates['Статус'] = 'завершён';
-    var r = sh.getRange(row, 1, 1, RESULT_HEADERS.length);
-    var vals = r.getValues()[0];
-    Object.keys(updates).forEach(function (k) { vals[COL[k] - 1] = updates[k]; });
-    r.setValues([vals]);
-  } finally { lock.releaseLock(); }
+  // Без общей очереди: каждый пишет только в свою строку и только свои столбцы.
+  // Итог помечаем в кэше заранее, чтобы запоздавшее автосохранение не затёрло итоговые ответы.
+  var cache = CacheService.getScriptCache(), fk = 'fin:' + rec.id;
+  var fin = req.final || late;
+  if (fin) cache.put(fk, '1', 21600);
+  else if (cache.get(fk)) return { ok: true, finished: true, late: true };
+  var leaves = req.leaves != null ? Number(req.leaves) || 0 : sh.getRange(row, COL['Уходы со страницы']).getValue();
+  sh.getRange(row, COL['Правильно'], 1, 7).setValues([[sc.correct, sc.wrong, sc.empty, sc.total, sc.percent, leaves, JSON.stringify(answers)]]);
+  sh.getRange(row, COL['Последнее сохранение']).setValue(new Date(now));
+  if (req.order) sh.getRange(row, COL['Порядок вопросов']).setValue(String(req.order).slice(0, 200));
+  if (fin) sh.getRange(row, COL['Статус']).setValue('завершён');
   var res = { ok: true, finished: !!(req.final || late) };
   if (res.finished && String(getSetting_('Показывать_результат')).toLowerCase() === 'да') res.score = sc;
   return res;
@@ -432,6 +437,7 @@ function apiLtReport_(req) {
   if (req.clear) { if (sh) ss.deleteSheet(sh); return { ok: true, cleared: true }; }
   if (!sh || sh.getLastRow() < 2) return { ok: true, rows: 0, items: {} };
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, RESULT_HEADERS.length).getValues();
+  vals = vals.filter(function (v) { return v[0] !== ''; });
   var keys = {}, dups = 0, items = {}, bad = 0, tests = {};
   vals.forEach(function (v) {
     var g = function (h) { return v[COL[h] - 1]; };
@@ -561,6 +567,7 @@ function apiAdmin_(req) {
   if (String(req.password || '') !== String(getSetting_('Пароль_админа'))) return { ok: false, error: 'password' };
   var sh = sheet_(SH_RESULTS);
   var vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, RESULT_HEADERS.length).getValues() : [];
+  vals = vals.filter(function (v) { return v[0] !== ''; }); // строка, которую ученик только начал заполнять
   var now = Date.now();
   var tests = {};
   var teams = {}; // команда из списка участников (столбец G): ФИО|класс → команда
@@ -999,6 +1006,40 @@ function subFolder_(parent, name) {
   var it = parent.getFoldersByName(name);
   return it.hasNext() ? it.next() : parent.createFolder(name);
 }
+
+/**
+ * Номер свободной строки. Под замком — только счётчик в свойствах скрипта (доли секунды, без обращения к Таблице),
+ * поэтому одновременные ученики не ждут друг друга и не пишут в одну строку. Таблицу трогаем лишь когда счётчика
+ * ещё нет, кончились строки или строку уже кто-то занял (например, данные вставили вручную).
+ */
+function allocRow_(sh) {
+  var props = PropertiesService.getScriptProperties(), k = 'next:' + sh.getSheetId(), km = 'max:' + sh.getSheetId();
+  for (var attempt = 0; attempt < 3; attempt++) {
+    var lock = LockService.getScriptLock(); lock.waitLock(28000);
+    var n;
+    try {
+      n = Number(props.getProperty(k)) || 0;
+      if (!n || attempt) n = Math.max(n, sh.getLastRow() + 1);
+      var max = Number(props.getProperty(km)) || 0;
+      if (n > max) {
+        max = sh.getMaxRows();
+        if (n > max) { sh.insertRowsAfter(max, 300); max += 300; }
+        props.setProperty(km, String(max));
+      }
+      props.setProperty(k, String(n + 1));
+    } finally { lock.releaseLock(); }
+    if (sh.getRange(n, 1).getValue() === '') return n; // строка свободна
+  }
+  throw new Error('Не удалось найти свободную строку');
+}
+
+function resetRowCounters_() {
+  var props = PropertiesService.getScriptProperties();
+  Object.keys(props.getProperties()).forEach(function (k) { if (/^(next|max):/.test(k)) props.deleteProperty(k); });
+}
+
+/** ID работы: всегда начинается с буквы — иначе Таблица превращает «977637e6» в число и строку больше не найти. */
+function newId_() { return 'r' + Utilities.getUuid().replace(/-/g, '').slice(0, 9); }
 
 function sheet_(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
 

@@ -698,6 +698,11 @@
     Array.prototype.forEach.call($('qnav').querySelectorAll('button'), function (b, i) {
       b.classList.toggle('answered', a.answers[a.order[i]] != null);
       b.classList.toggle('current', i === cur);
+      if (PREVIEW) { // предпросмотр: сразу видно, верно ли отвечено
+        var q = test.byN[a.order[i]], v = a.answers[a.order[i]], on = showKey() && q && q.answer != null && v != null;
+        b.classList.toggle('k-ok', on && v === q.answer);
+        b.classList.toggle('k-bad', on && v !== q.answer);
+      }
     });
   }
   function go(i) {
@@ -714,16 +719,36 @@
     a.opt[n].forEach(function (orig, pos) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'opt' + (a.answers[n] === orig ? ' selected' : '');
+      if (PREVIEW && showKey() && q.answer != null) { // предпросмотр: правильный — зелёный, неверно выбранный — красный
+        if (orig === q.answer) b.className += ' key';
+        else if (a.answers[n] === orig) b.className += ' wrong';
+      }
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', a.answers[n] === orig);
       // если варианты нарисованы на картинке — показываем исходные буквы
       b.innerHTML = '<span class="letter">' + LETTERS[pos] + '</span><span class="otext">' + (q.fixedOrder ? '' : q.options[orig]) + '</span>';
       b.addEventListener('click', function () { choose(n, orig); });
       box.appendChild(b);
     });
+    if (PREVIEW) keyBar(q, n);
     $('btnPrev').disabled = cur === 0;
     var last = cur === a.order.length - 1;
     $('btnNext').hidden = last; $('btnFinish').hidden = !last;
     updateNav();
+  }
+  // ---- предпросмотр: ключи ответов (только для организатора и жюри — в тесте ученика ключей нет)
+  function showKey() { return S.showKey !== false; }
+  function keyBar(q, n) {
+    var bar = $('keyBar');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'keyBar'; bar.className = 'key-bar';
+      $('qOptions').parentNode.insertBefore(bar, $('qOptions').nextSibling);
+    }
+    if (q.answer == null) { bar.innerHTML = '<span>Ключ для этого вопроса не задан</span>'; return; }
+    var a = S.attempt, pos = a.opt[n].indexOf(q.answer), v = a.answers[n];
+    var verdict = v == null ? '' : v === q.answer ? ' <b class="k-ok-t">✓ Ответ верный</b>' : ' <b class="k-bad-t">✗ Ответ неверный</b>';
+    bar.innerHTML = '<label><input type="checkbox" id="keyToggle"' + (showKey() ? ' checked' : '') + '> Показывать правильные ответы</label>' +
+      (showKey() ? '<span>Правильный ответ: <b>' + LETTERS[pos] + '</b>' + verdict + '</span>' : '');
+    $('keyToggle').addEventListener('change', function () { S.showKey = this.checked; persist(); renderQ(); });
   }
   function choose(n, orig) {
     var a = S.attempt;
