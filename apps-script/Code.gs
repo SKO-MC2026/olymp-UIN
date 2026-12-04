@@ -14,6 +14,7 @@ var SH_RESULTS = 'Результаты_1_тур';
 var SH_TOUR2 = 'Тур_2_работы';
 var SH_LISTS = 'Списки';
 var SH_PEOPLE = 'Участники';
+var SH_LOAD = 'Нагрузочный_тест';
 var SH_JURY = 'Жюри';
 var JURY_HEADERS = ['ФИО', 'Предмет', 'Пароль', 'Класс (необязательно)', 'Язык (необязательно)', 'Отправлено'];
 var PEOPLE_HEADERS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет (необязательно)', 'Язык (необязательно)',
@@ -41,6 +42,7 @@ var DEFAULT_SETTINGS = [
   ['Показывать_результат', 'нет', 'да / нет — показывать ученику баллы после теста'],
   ['Пароль_админа', 'olymp2026', 'Пароль для страницы admin.html — ОБЯЗАТЕЛЬНО поменяйте'],
   ['ID_папки', '', 'Заполняется автоматически функцией setup()'],
+  ['Нагрузочный_тест', 'нет', 'да — разрешить проверку нагрузки (tools/load_test.py). Пишет только в лист «Нагрузочный_тест». После проверки — «нет»'],
 ];
 
 var SUBJECT_NAMES = {
@@ -137,30 +139,92 @@ function setup() {
   Logger.log('Готово. Папка: ' + root.getUrl());
 }
 
+/** Проверка теста: ключи ответов в пределах вариантов, номера вопросов не повторяются. Возвращает список ошибок. */
+function validateTest_(t) {
+  var errs = [], seen = {};
+  if (!t || !t.questions || !t.questions.length) return ['нет вопросов'];
+  t.questions.forEach(function (q, i) {
+    var id = 'вопрос ' + (q.n != null ? q.n : '#' + (i + 1));
+    if (q.n == null) errs.push(id + ': нет номера');
+    else if (seen[q.n]) errs.push(id + ': номер повторяется'); else seen[q.n] = 1;
+    if (!q.options || q.options.length < 2) errs.push(id + ': меньше 2 вариантов');
+    if (typeof q.answer !== 'number' || q.answer < 0 || !q.options || q.answer >= q.options.length) errs.push(id + ': неверный ключ ответа');
+  });
+  if (t.questions.length !== 20) errs.push('вопросов ' + t.questions.length + ' (ожидалось 20)');
+  return errs;
+}
+
 /** Проверка: какие тесты и задания найдены на Диске. Запустите после загрузки файлов. */
 function checkFiles() {
   var root = rootFolder_();
-  var it = subFolder_(root, 'Тесты_1_тур').getFiles(), n = 0;
+  var it = subFolder_(root, 'Тесты_1_тур').getFiles(), n = 0, bad = 0, names = [];
   while (it.hasNext()) {
     var f = it.next();
     try {
       var t = JSON.parse(f.getBlob().getDataAsString('UTF-8'));
-      Logger.log('Тест ' + f.getName() + ': ' + t.questions.length + ' вопросов');
+      var errs = validateTest_(t);
+      Logger.log('Тест ' + f.getName() + ': ' + t.questions.length + ' вопросов' + (errs.length ? '  ⚠ ' + errs.join('; ') : '  ✓'));
+      if (errs.length) bad++;
+      names.push('t:' + f.getName());
       n++;
-    } catch (e) { Logger.log('ОШИБКА в ' + f.getName() + ': ' + e); }
+    } catch (e) { bad++; Logger.log('ОШИБКА в ' + f.getName() + ': ' + e); }
   }
-  Logger.log('Тестов найдено: ' + n);
+  CacheService.getScriptCache().removeAll(names); // заменённые файлы — без старого кэша
+  Logger.log('Тестов найдено: ' + n + (bad ? ', С ОШИБКАМИ: ' + bad : ', ошибок нет'));
   var it2 = subFolder_(root, 'Тур2_задания').getFiles();
   while (it2.hasNext()) {
     var g = it2.next();
     var p = parseTaskName_(g.getName());
     Logger.log('Задание 2 тура ' + g.getName() + ' → ' + (p ? p.cls + ' ' + p.subject + ' ' + p.lang : 'НЕ РАСПОЗНАНО (имя файла)'));
   }
-  CacheService.getScriptCache().removeAll(['people', 'available']);
+  CacheService.getScriptCache().removeAll(['people', 'available', 'tasks', 'lists']);
   var ppl = people_(), psh = peopleSheet_();
   Logger.log('Лист со списком: ' + (psh ? '«' + psh.getName() + '»' : 'НЕ НАЙДЕН — создайте лист «Участники», в A1 напишите «ФИО»'));
   Logger.log('Участников в списке: ' + ppl.length +
     (ppl.length ? ' (например: ' + ppl[0].fio + ', ' + ppl[0].school + ', ' + ppl[0].cls + ' класс)' : ''));
+}
+
+/**
+ * Запустите в день олимпиады около 9:45: заранее загружает все тесты и список участников в кэш,
+ * чтобы в 10:00 вопросы открывались у всех быстро.
+ */
+function warmUp() {
+  var cache = CacheService.getScriptCache();
+  cache.removeAll(['people', 'available', 'tasks', 'lists']);
+  var tasks = taskIndex_();
+  cache.removeAll(Object.keys(tasks).map(function (k) { return 'shared:' + tasks[k].id; }));
+  var list = availableTests_(), ok = 0;
+  list.forEach(function (a) {
+    cache.remove('t:' + a.cls + '_' + a.subject + '_' + a.lang + '.json');
+    if (loadTest_(a.cls, a.subject, a.lang)) ok++;
+  });
+  Logger.log('В кэш загружено тестов: ' + ok + ' из ' + list.length + '; заданий 2 тура: ' + Object.keys(tasks).length +
+    '; участников: ' + people_().length);
+}
+
+/** Пересчитать баллы 1 тура у всех по сохранённым ответам (например, после исправления ключа в тесте). */
+function recalcAll() {
+  var cache = CacheService.getScriptCache();
+  availableTests_().forEach(function (a) { cache.remove('t:' + a.cls + '_' + a.subject + '_' + a.lang + '.json'); });
+  var sh = sheet_(SH_RESULTS);
+  if (sh.getLastRow() < 2) { Logger.log('Нет результатов'); return; }
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var rng = sh.getRange(2, 1, sh.getLastRow() - 1, RESULT_HEADERS.length), vals = rng.getValues(), tests = {}, changed = 0;
+    vals.forEach(function (v) {
+      var g = function (h) { return v[COL[h] - 1]; };
+      var code = subjectCode_(g('Предмет')), lang = g('Язык') === 'каз' ? 'kaz' : 'rus', tk = g('Класс') + '_' + code + '_' + lang;
+      if (!(tk in tests)) tests[tk] = loadTest_(String(g('Класс')), code, lang);
+      var t = tests[tk]; if (!t) return;
+      var ans = {}; try { ans = JSON.parse(g('Ответы (JSON)') || '{}'); } catch (e) { }
+      var sc = score_(t, sanitizeAnswers_(ans, t));
+      if (sc.correct !== g('Правильно')) changed++;
+      v[COL['Правильно'] - 1] = sc.correct; v[COL['Неправильно'] - 1] = sc.wrong; v[COL['Без ответа'] - 1] = sc.empty;
+      v[COL['Всего'] - 1] = sc.total; v[COL['Процент'] - 1] = sc.percent;
+    });
+    rng.setValues(vals);
+  } finally { lock.releaseLock(); }
+  Logger.log('Пересчитано строк: ' + vals.length + ', изменилось: ' + changed);
 }
 
 // ------------------------------------------------------------------ веб-API
@@ -174,7 +238,7 @@ function doPost(e) {
   try {
     var fn = {
       config: apiConfig_, start: apiStart_, save: apiSave_,
-      tour2: apiTour2_, t2save: apiT2Save_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_,
+      tour2: apiTour2_, t2save: apiT2Save_, ltReport: apiLtReport_, upload: apiUpload_, admin: apiAdmin_, find: apiFind_, preview: apiPreview_,
       jury: apiJury_, juryFind: apiJuryFind_
     }[req.action];
     if (!fn) return json_({ ok: false, error: 'unknown_action' });
@@ -205,13 +269,16 @@ function apiConfig_(req) {
 function apiStart_(req) {
   var p = cleanProfile_(req.profile);
   if (!p) return { ok: false, error: 'profile' };
+  if (req.lt && !ltOn_()) return { ok: false, error: 'lt_off' };
+  var lt = !!req.lt;
   var w = windows_(), now = Date.now();
+  if (lt) w = Object.assign({}, w, { t1start: now - 1000, t1end: now + 24 * 3600000 }); // нагрузочный тест — без расписания
   if (now < w.t1start) return { ok: false, error: 'not_started', windows: w };
 
   var test = loadTest_(p.cls, p.subject, p.lang);
   if (!test) return { ok: false, error: 'no_test' };
 
-  var sh = sheet_(SH_RESULTS);
+  var sh = lt ? loadSheet_() : sheet_(SH_RESULTS);
   var key = personKey_(p);
   var row = findRow_(sh, COL['Ключ'], key);
   var rec;
@@ -220,7 +287,7 @@ function apiStart_(req) {
   } else {
     if (now >= w.t1end) return { ok: false, error: 'finished', windows: w };
     var lock = LockService.getScriptLock();
-    lock.waitLock(25000);
+    lock.waitLock(28000);
     try {
       row = findRow_(sh, COL['Ключ'], key);
       if (row) {
@@ -258,7 +325,8 @@ function apiStart_(req) {
 
 /** Автосохранение и завершение. answers = { "номер вопроса": индекс исходного варианта } */
 function apiSave_(req) {
-  var sh = sheet_(SH_RESULTS);
+  if (req.lt && !ltOn_()) return { ok: false, error: 'lt_off' };
+  var sh = req.lt ? loadSheet_() : sheet_(SH_RESULTS);
   var row = findRow_(sh, COL['ID'], String(req.id || ''));
   if (!row) return { ok: false, error: 'not_found' };
   var rec = readRow_(sh, row);
@@ -266,9 +334,12 @@ function apiSave_(req) {
   var late = now > rec.deadline + 60000; // минута запаса на сеть
   if (rec.status === 'завершён') return { ok: true, finished: true, late: true };
   if (late && !req.final) return { ok: false, error: 'time_over', finished: true };
+  // итоговые ответы, которые не дошли вовремя из-за связи (браузер заблокировал их в момент окончания
+  // времени и повторяет отправку), принимаем ещё 20 минут; позже — засчитываем последнее автосохранение
+  var acceptLate = req.final && now <= rec.deadline + 20 * 60000;
 
   var test = loadTest_(rec.cls, rec.subjectCode, rec.lang);
-  var answers = late ? rec.answers : sanitizeAnswers_(req.answers, test);
+  var answers = (late && !acceptLate) ? rec.answers : sanitizeAnswers_(req.answers, test);
   var sc = score_(test, answers);
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -296,6 +367,12 @@ function apiSave_(req) {
 function apiTour2_(req) {
   var p = cleanProfile_(req.profile);
   if (!p) return { ok: false, error: 'profile' };
+  if (req.lt) { // нагрузочный тест: та же работа сервера, но доступ к заданиям НЕ открываем
+    if (!ltOn_()) return { ok: false, error: 'lt_off' };
+    myUploads_(p);
+    var lk = taskIndex_()[p.cls + '_' + p.subject + '_' + p.lang];
+    return { ok: true, state: 'open', taskName: lk ? lk.name : '', taskMissing: !lk };
+  }
   var w = windows_(), now = Date.now();
   var res = { ok: true, windows: w, uploads: myUploads_(p) };
   if (now < w.t2start) { res.state = 'wait'; return res; }
@@ -309,15 +386,65 @@ function apiTour2_(req) {
     if (row && sh.getRange(row, COL['Тур 2 завершён']).getValue()) res.state = 'done';
   }
   if (res.state !== 'open') { if (res.state !== 'done') closeTaskSharing_(); return res; }
-  var f = findTaskFile_(p.cls, p.subject, p.lang);
-  if (f) {
-    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
-    res.taskUrl = 'https://drive.google.com/file/d/' + f.getId() + '/preview';
-    res.taskName = f.getName();
+  // список заданий и открытие доступа — один раз на всех (кэш), а не на каждый запрос: 80 учеников в 10:45 не ждут Диск
+  var tk = taskIndex_()[p.cls + '_' + p.subject + '_' + p.lang];
+  if (tk) {
+    var cache = CacheService.getScriptCache();
+    if (!cache.get('shared:' + tk.id)) {
+      try { DriveApp.getFileById(tk.id).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+      cache.put('shared:' + tk.id, '1', 21600);
+    }
+    res.taskUrl = 'https://drive.google.com/file/d/' + tk.id + '/preview';
+    res.taskName = tk.name;
   } else {
     res.taskMissing = true;
   }
   return res;
+}
+
+// ------------------------------------------------------------------ нагрузочный тест
+function ltOn_() {
+  _settings = null; // читаем свежее значение: переключатель могли только что поменять
+  return /^(да|yes|1)$/i.test(String(getSetting_('Нагрузочный_тест') || '').trim());
+}
+function loadSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SH_LOAD);
+  if (!sh) {
+    var lock = LockService.getScriptLock(); lock.waitLock(28000);
+    try {
+      sh = ss.getSheetByName(SH_LOAD);
+      if (!sh) {
+        sh = ss.insertSheet(SH_LOAD);
+        sh.getRange(1, 1, 1, RESULT_HEADERS.length).setValues([RESULT_HEADERS]).setFontWeight('bold');
+        sh.setFrozenRows(1); SpreadsheetApp.flush();
+      }
+    } finally { lock.releaseLock(); }
+  }
+  return sh;
+}
+/**
+ * Итог нагрузочного теста: сколько строк, дубли, статусы, сохранённые ответы (для сверки) и проверка баллов.
+ * clear: true — удалить лист «Нагрузочный_тест».
+ */
+function apiLtReport_(req) {
+  if (!ltOn_()) return { ok: false, error: 'lt_off' };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SH_LOAD);
+  if (req.clear) { if (sh) ss.deleteSheet(sh); return { ok: true, cleared: true }; }
+  if (!sh || sh.getLastRow() < 2) return { ok: true, rows: 0, items: {} };
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, RESULT_HEADERS.length).getValues();
+  var keys = {}, dups = 0, items = {}, bad = 0, tests = {};
+  vals.forEach(function (v) {
+    var g = function (h) { return v[COL[h] - 1]; };
+    var k = g('Ключ'); if (keys[k]) dups++; keys[k] = 1;
+    var ans = {}; try { ans = JSON.parse(g('Ответы (JSON)') || '{}'); } catch (e) { }
+    var code = subjectCode_(g('Предмет')), lang = g('Язык') === 'каз' ? 'kaz' : 'rus', tk = g('Класс') + '_' + code + '_' + lang;
+    if (!(tk in tests)) tests[tk] = loadTest_(String(g('Класс')), code, lang);
+    var sc = tests[tk] ? score_(tests[tk], ans) : null;
+    var okScore = !sc || sc.correct === Number(g('Правильно'));
+    if (!okScore) bad++;
+    items[String(g('ID'))] = { status: g('Статус'), answers: ans, correct: g('Правильно'), scoreOk: okScore };
+  });
+  return { ok: true, rows: vals.length, unique: Object.keys(keys).length, duplicates: dups, scoreMismatch: bad, items: items };
 }
 
 /** 2 тур: уходы со страницы и «Завершить работу». */
@@ -357,10 +484,12 @@ function closeTaskSharing_() {
   if (!lock.tryLock(5000)) return;
   try {
     if (cache.get(flag)) return;
-    var it = subFolder_(rootFolder_(), 'Тур2_задания').getFiles();
+    var it = subFolder_(rootFolder_(), 'Тур2_задания').getFiles(), flags = [];
     while (it.hasNext()) {
-      try { it.next().setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) { }
+      var tf = it.next(); flags.push('shared:' + tf.getId());
+      try { tf.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) { }
     }
+    cache.removeAll(flags);
     cache.put(flag, '1', 21600);
   } finally { lock.releaseLock(); }
 }
@@ -609,11 +738,11 @@ function loadTest_(cls, subject, lang) {
   if (!it.hasNext()) return null;
   var txt = it.next().getBlob().getDataAsString('UTF-8');
   var test = JSON.parse(txt);
-  try { // кэш по кускам по 90 КБ на 10 минут
+  try { // кэш по кускам по 90 КБ на 6 часов (после замены файла — выполните checkFiles или warmUp)
     var size = 90000, n = Math.ceil(txt.length / size), obj = {};
     for (var j = 0; j < n; j++) obj['t:' + name + ':' + j] = txt.substr(j * size, size);
     obj['t:' + name] = String(n);
-    cache.putAll(obj, 600);
+    cache.putAll(obj, 21600);
   } catch (e) { }
   return test;
 }
@@ -653,8 +782,21 @@ function availableTests_() {
     var m = it.next().getName().match(/^(\d+)_([a-z]+)_(kaz|rus)\.json$/);
     if (m) list.push({ cls: m[1], subject: m[2], lang: m[3] });
   }
-  cache.put('available', JSON.stringify(list), 120);
+  cache.put('available', JSON.stringify(list), 600);
   return list;
+}
+
+/** Задания 2 тура: «класс_предмет_язык» → {id, name}; кэш 6 часов. */
+function taskIndex_() {
+  var cache = CacheService.getScriptCache(), c = cache.get('tasks');
+  if (c) return JSON.parse(c);
+  var idx = {}, it = subFolder_(rootFolder_(), 'Тур2_задания').getFiles();
+  while (it.hasNext()) {
+    var f = it.next(), p = parseTaskName_(f.getName());
+    if (p) idx[p.cls + '_' + p.subject + '_' + p.lang] = { id: f.getId(), name: f.getName() };
+  }
+  cache.put('tasks', JSON.stringify(idx), 21600);
+  return idx;
 }
 
 function findTaskFile_(cls, subject, lang) {
@@ -775,6 +917,8 @@ function setSetting_(name, value) {
 }
 
 function lists_() {
+  var cache = CacheService.getScriptCache(), c = cache.get('lists');
+  if (c) return JSON.parse(c);
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LISTS);
   if (!sh || sh.getLastRow() < 2) return [];
   var out = {};
@@ -783,7 +927,9 @@ function lists_() {
     out[d] = out[d] || [];
     if (String(r[1]).trim()) out[d].push(String(r[1]).trim());
   });
-  return Object.keys(out).map(function (d) { return { district: d, schools: out[d] }; });
+  var res = Object.keys(out).map(function (d) { return { district: d, schools: out[d] }; });
+  try { cache.put('lists', JSON.stringify(res), 600); } catch (e) { }
+  return res;
 }
 
 // ------------------------------------------------------------------ список участников (поиск по ФИО)

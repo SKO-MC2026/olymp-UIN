@@ -50,7 +50,12 @@
   var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Уходы 2 тура', 'Тур 2 завершён'];
   function num(v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
   // личный балл = правильные ответы 1 тура + баллы 2 тура
+  function nk(r) { return String(r['ФИО'] || '').toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-яәғқңөұүһі]/g, '') + '|' + r['Класс']; }
   function addTotals() {
+    // один ученик дважды (например, ошибся в школе или предмете при второй регистрации) — помечаем
+    var cnt = {};
+    data.results.forEach(function (r) { cnt[nk(r)] = (cnt[nk(r)] || 0) + 1; });
+    data.results.forEach(function (r) { r._dup = cnt[nk(r)] > 1; });
     data.results.forEach(function (r) {
       r['Баллы 1 тура'] = num(r['Правильно']);
       r['Баллы 2 тура'] = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
@@ -65,7 +70,10 @@
   // командный зачёт: сумма баллов участников команды
   function teams() {
     var g = {};
-    var people = data.results.slice();
+    // дубли одного ученика в команде считаем один раз — по лучшему результату
+    var best = {};
+    data.results.forEach(function (r) { var k = nk(r); if (!best[k] || num(r['Итого']) > num(best[k]['Итого'])) best[k] = r; });
+    var people = data.results.filter(function (r) { return best[nk(r)] === r; });
     // кто загрузил работу 2 тура, но не писал тест, — тоже в команде (1 тур = 0)
     var have = {};
     people.forEach(function (r) { have[r.key] = true; });
@@ -105,7 +113,8 @@
     var avg = rows.length ? rows.reduce(function (s, r) { return s + (Number(r['Баллы 1 тура']) || 0); }, 0) / rows.length : 0;
     $('stats').innerHTML = [
       ['Участников', rows.length], ['Сейчас пишут', rows.length - done], ['Закончили', done],
-      ['Средний балл 1 тура', avg.toFixed(1)], ['Работ 2 тура', data.uploads.length]
+      ['Средний балл 1 тура', avg.toFixed(1)], ['Работ 2 тура', data.uploads.length],
+      ['⚠ Возможные дубли', rows.filter(function (r) { return r._dup; }).length]
     ].map(function (s) { return '<div class="stat">' + s[0] + '<b>' + s[1] + '</b></div>'; }).join('');
 
     var h = '<thead><tr><th>№</th>' + COLS.map(function (c) {
@@ -116,6 +125,7 @@
       h += '<tr><td class="num">' + (i + 1) + '</td>' + COLS.map(function (c) {
         var v = r[c];
         if (c === 'Начало' || c === 'Последнее сохранение' || c === 'Тур 2 завершён') return '<td>' + fmtTime(v) + '</td>';
+        if (c === 'ФИО' && r._dup) return '<td class="st-late" title="Этот ученик есть в таблице дважды (ФИО и класс совпадают). Проверьте и удалите лишнюю строку в Google Таблице. В командном зачёте учитывается лучшая.">⚠ ' + esc(v) + '</td>';
         if (c === 'Статус') return '<td class="' + cls + '">' + esc(v) + '</td>';
         if (c === 'Процент') return '<td class="num"><span class="pct">' + v + '%</span><span class="bar" style="width:' + Math.round((v || 0) * 0.6) + 'px"></span></td>';
         return '<td' + (typeof v === 'number' ? ' class="num"' : '') + '>' + esc(v) + '</td>';

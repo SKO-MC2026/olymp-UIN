@@ -78,6 +78,8 @@
       errNoTest: 'Тест для выбранного класса, предмета и языка не найден. Обратитесь к организатору.',
       errNotStarted: 'Тест ещё не начался.', errFinished: 'Время 1 тура уже закончилось.',
       errUnsaved: 'Не удалось отправить ответы. Не закрывайте страницу — пробуем ещё раз…',
+      pending: '⚠ Ответы ещё не дошли до сервера (нет связи). Не закрывайте страницу и не выключайте компьютер — отправка повторяется автоматически. Сообщите наблюдателю.',
+      pendingOk: 'Ответы отправлены ✓', retrying: 'Нет связи с сервером — пробуем снова…',
       fillAll: 'Заполните все поля', h: 'ч', m: 'мин', s: 'с'
     },
     kaz: {
@@ -139,6 +141,8 @@
       errNoTest: 'Таңдалған сынып, пән және тіл бойынша тест табылмады. Ұйымдастырушыға хабарласыңыз.',
       errNotStarted: 'Тест әлі басталған жоқ.', errFinished: '1-тур уақыты аяқталып қалды.',
       errUnsaved: 'Жауаптарды жіберу мүмкін болмады. Бетті жаппаңыз — қайталап жатырмыз…',
+      pending: '⚠ Жауаптар серверге әлі жеткен жоқ (байланыс жоқ). Бетті жаппаңыз және компьютерді өшірмеңіз — жіберу автоматты түрде қайталанады. Бақылаушыға хабарлаңыз.',
+      pendingOk: 'Жауаптар жіберілді ✓', retrying: 'Сервермен байланыс жоқ — қайталап жатырмыз…',
       fillAll: 'Барлық өрістерді толтырыңыз', h: 'сағ', m: 'мин', s: 'с'
     }
   };
@@ -275,12 +279,16 @@
     applyTexts();
     if (MOBILE && !PREVIEW) { loading(false); show('mobile'); return; }
     loading(true);
-    try {
-      config = await API.call('config');
-    } catch (e) {
-      loading(false); show('register'); showRegError(T.rus.errNet + ' / ' + T.kaz.errNet); return;
+    // нет связи — не сдаёмся: повторяем, пока сервер не ответит
+    for (var att = 0; !config; att++) {
+      try { config = await API.call('config'); }
+      catch (e) {
+        if (att === 0) toast(T.kaz.retrying + ' / ' + T.rus.retrying, 6000);
+        await new Promise(function (r) { setTimeout(r, Math.min(15000, 3000 + att * 2000)); });
+      }
     }
     loading(false);
+    if (S.attempt && S.attempt.pending) flushPending();
     if (PREVIEW) {
       if (!S.profile || !S.preview) { S = {}; show('register'); return; }
       config.windows = S.pwin;
@@ -622,10 +630,19 @@
     loading(true);
     var res;
     try {
-      res = PREVIEW ? previewStart() : await API.call('start', { profile: S.profile, id: S.attempt && S.attempt.id });
+      res = PREVIEW ? previewStart() : await API.call('start', { profile: S.profile, id: S.attempt && S.attempt.id }, { tries: 6 });
     } catch (e) {
+      // в 10:00 сервер может быть перегружен — повторяем сами ещё несколько раз
+      startTest.fails = (startTest.fails || 0) + 1;
+      if (startTest.fails <= 5) {
+        toast(t('retrying'), 4000);
+        setTimeout(function () { startTest(resume); }, 3000 + Math.random() * 4000);
+        return;
+      }
+      startTest.fails = 0;
       loading(false); toast(t('errNet'), 5000); lobby(); return;
     }
+    startTest.fails = 0;
     loading(false);
     if (!res.ok) {
       var msg = { not_started: 'errNotStarted', finished: 'errFinished', no_test: 'errNoTest' }[res.error] || 'errNet';
@@ -660,7 +677,8 @@
     tick();
     clearInterval(tickTimer); tickTimer = setInterval(tick, 500);
     clearInterval(saveTimer); saveTimer = setInterval(function () { if (dirty) save(false); }, 20000);
-    if (!resume) dirty = true, save(false);
+    // сразу отправляем ответы — в т.ч. те, что не успели уйти до обновления страницы
+    dirty = true; save(false);
   }
 
   function buildNav() {
@@ -763,14 +781,34 @@
     clearInterval(tickTimer); clearInterval(saveTimer);
     loading(true);
     var res = null;
-    for (var i = 0; i < 8 && !res; i++) {
+    for (var i = 0; i < 2 && !(res && res.ok); i++) {
       res = await save(true);
-      if (!res) { toast(t('errUnsaved'), 4000); await new Promise(function (r) { setTimeout(r, 4000); }); }
+      if (!(res && res.ok) && i === 0) { toast(t('errUnsaved'), 4000); await new Promise(function (r) { setTimeout(r, 3000); }); }
     }
     loading(false);
     finishing = false;
-    S.attempt.finished = true; S.attempt.score = res && res.score; persist();
+    // ответы уже заблокированы; если не дошли — хранятся в браузере и отправляются в фоне
+    S.attempt.finished = true; S.attempt.score = res && res.score;
+    S.attempt.pending = !(res && res.ok);
+    persist();
     doneScreen(timeOver);
+    if (S.attempt.pending) flushPending();
+  }
+
+  // повторная отправка итоговых ответов, пока сервер их не примет
+  function flushPending() {
+    clearTimeout(flushPending.t);
+    var a = S.attempt;
+    if (!a || !a.pending || PREVIEW) { $('donePending').hidden = true; return; }
+    $('donePending').textContent = t('pending'); $('donePending').hidden = false;
+    API.call('save', { id: a.id, answers: a.answers, final: true, leaves: a.leaves || 0, order: (a.order || []).join(',') }, { tries: 2 })
+      .then(function (res) {
+        if (res && (res.ok || res.error === 'not_found')) {
+          a.pending = false; if (res.score) a.score = res.score; persist();
+          $('donePending').hidden = true; toast(t('pendingOk'), 4000);
+        } else flushPending.t = setTimeout(flushPending, 10000);
+      })
+      .catch(function () { flushPending.t = setTimeout(flushPending, 10000); });
   }
 
   function doneScreen(timeOver) {
@@ -781,6 +819,8 @@
     var sc = S.attempt && S.attempt.score;
     $('doneScore').hidden = !sc;
     if (sc) $('doneScore').textContent = t('score', { c: sc.correct, t: sc.total, p: sc.percent });
+    $('donePending').textContent = t('pending');
+    $('donePending').hidden = !(S.attempt && S.attempt.pending);
     show('done');
   }
 
@@ -914,7 +954,13 @@
   window.addEventListener('beforeunload', function (e) {
     if (inTest() && dirty) { e.preventDefault(); e.returnValue = ''; }
   });
-  window.addEventListener('online', function () { if (inTest() && dirty) save(false); });
+  window.addEventListener('online', function () {
+    if (inTest() && dirty) save(false);
+    if (S.attempt && S.attempt.pending) flushPending();
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (S.attempt && S.attempt.pending) { e.preventDefault(); e.returnValue = ''; }
+  });
 
   // ---------------------------------------------------------------- 2 тур
   async function tour2() {

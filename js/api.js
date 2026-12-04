@@ -32,12 +32,17 @@
 
   async function realCall(payload) {
     // text/plain — чтобы браузер не делал предварительный CORS-запрос
-    var r = await fetch(cfg.API_URL, {
-      method: 'POST', body: JSON.stringify(payload), redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+    // зависший запрос обрываем и повторяем (загрузка PDF — дольше)
+    var ctl = window.AbortController ? new AbortController() : null;
+    var to = ctl ? setTimeout(function () { ctl.abort(); }, payload.action === 'upload' ? 120000 : 35000) : null;
+    try {
+      var r = await fetch(cfg.API_URL, {
+        method: 'POST', body: JSON.stringify(payload), redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl ? ctl.signal : undefined
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { if (to) clearTimeout(to); }
   }
 
   // ------------------------------------------------------------ ДЕМО
