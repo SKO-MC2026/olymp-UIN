@@ -48,6 +48,8 @@
   }
 
   var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Уходы 2 тура', 'Тур 2 завершён'];
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function fmtN(v) { return v === '' || v == null ? '' : String(r2(Number(v))).replace('.', ','); } // 9,33 — с запятой
   function num(v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
   // личный балл = правильные ответы 1 тура + баллы 2 тура
   function nk(r) { return String(r['ФИО'] || '').toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-яәғқңөұүһі]/g, '') + '|' + r['Класс']; }
@@ -88,20 +90,20 @@
       var t = g[k] = g[k] || { name: k, n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [], rows: [] };
       t.rows.push(r);
       t.n++; t.t1 += num(r['Правильно']); t.t2 += num(r['Баллы 2 тура']); t.total += r['Итого']; t.pct += num(r['Процент']);
-      t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + r['Итого'] + ')');
+      t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + fmtN(r['Итого']) + ')');
     });
-    var list = Object.keys(g).map(function (k) { var t = g[k]; t.pct = Math.round(t.pct / t.n * 10) / 10; t.total = Math.round(t.total * 100) / 100; return t; });
+    var list = Object.keys(g).map(function (k) { var t = g[k]; t.pct = Math.round(t.pct / t.n * 10) / 10; t.t1 = r2(t.t1); t.t2 = r2(t.t2); t.total = r2(t.total); return t; });
     list.sort(function (a, b) { return b.total - a.total || b.pct - a.pct || a.name.localeCompare(b.name, 'ru'); });
     list.forEach(function (t, i) { t.place = i && t.total === list[i - 1].total ? list[i - 1].place : i + 1; });
     return list;
   }
   function renderTeams() {
     var list = teams();
-    $('tTeam').innerHTML = '<thead><tr><th>Место</th><th>Команда</th><th>Участников</th><th>Баллы 1 тура</th><th>Баллы 2 тура</th><th>Итого</th><th>Средний % теста</th><th>Состав</th></tr></thead><tbody>' +
+    $('tTeam').innerHTML = '<thead><tr><th>Место</th><th>Команда</th><th>Участников</th><th>Баллы 1 тура</th><th>Баллы 2 тура<br><small>среднее жюри</small></th><th>Итого<br><small>макс. 180</small></th><th>Средний % теста</th><th>Состав</th></tr></thead><tbody>' +
       list.map(function (t) {
         var medal = t.place === 1 ? '🥇 ' : t.place === 2 ? '🥈 ' : t.place === 3 ? '🥉 ' : '';
         return '<tr><td class="num">' + medal + t.place + '</td><td><b>' + esc(t.name) + '</b></td>' +
-          '<td class="num">' + t.n + '</td><td class="num">' + t.t1 + '</td><td class="num">' + t.t2 + '</td><td class="num"><b>' + t.total + '</b></td>' +
+          '<td class="num">' + t.n + '</td><td class="num">' + fmtN(t.t1) + '</td><td class="num">' + fmtN(t.t2) + '</td><td class="num"><b>' + fmtN(t.total) + '</b></td>' +
           '<td class="num">' + t.pct + '%</td><td class="members">' + esc(t.members.join('; ')) + '</td></tr>';
       }).join('') + '</tbody>';
   }
@@ -267,8 +269,8 @@
         var b2 = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
         rows += '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
           cell(ti + 1, W[0], { vm: vm }) + cell(t.name, W[1], { vm: vm, jc: 'left' }) +
-          cell(r['ФИО'] || '', W[2], { jc: 'left' }) + cell(r['ФИО'] ? num(r['Правильно']) : '', W[3]) + cell(b2, W[4]) +
-          cell(t.total, W[5], { vm: vm, bold: true }) + cell(t.place, W[6], { vm: vm, bold: true }) + '</w:tr>';
+          cell(r['ФИО'] || '', W[2], { jc: 'left' }) + cell(r['ФИО'] ? num(r['Правильно']) : '', W[3]) + cell(fmtN(b2), W[4]) +
+          cell(fmtN(t.total), W[5], { vm: vm, bold: true }) + cell(t.place, W[6], { vm: vm, bold: true }) + '</w:tr>';
       });
     });
     var B = '<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>' +
