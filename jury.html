@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Жюри олимпиады</title>
-  <link rel="stylesheet" href="css/style.css?v=20261207a">
+  <link rel="stylesheet" href="css/style.css?v=20261208a">
   <style>
     main { max-width: 1400px; }
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
@@ -20,6 +20,7 @@
     table.res th { white-space: normal; }
     table.res td.num { text-align: right; font-variant-numeric: tabular-nums; }
     table.res td.files a { display: block; }
+    table.res td.total { font-size: 16px; color: var(--primary, #1f5fbf); }
     .st-ok { color: var(--ok); font-weight: 600; }
     .st-run { color: var(--warn); font-weight: 600; }
     .st-late { color: var(--danger); font-weight: 600; }
@@ -67,13 +68,20 @@
         <p class="muted" id="updated"></p>
       </div>
       <div class="card wide">
+        <h2>Результаты за 2 тура</h2>
+        <p class="muted">Общий балл = баллы 1 тура + баллы 2 тура (сумма оценок жюри ÷ число членов жюри, которые оценили работу).
+          Сверху — больший общий балл. Чтобы увидеть места внутри класса, выберите класс вверху.</p>
+        <div class="tbl-wrap"><table class="res" id="tTotal"></table></div>
+      </div>
+      <div class="card wide">
         <h2>1 тур — тестирование</h2>
         <p class="muted">Тест проверяется автоматически по ключам. Здесь только просмотр.</p>
         <div class="tbl-wrap"><table class="res" id="t1"></table></div>
       </div>
       <div class="card wide">
         <h2>2 тур — загруженные работы</h2>
-        <p class="muted">Откройте PDF, проверьте работу и впишите баллы в столбец «Баллы 2 тура». Нажимайте «Сохранить» почаще —
+        <p class="muted">Откройте PDF, проверьте работу и впишите свои баллы (от 0 до 10) в столбец «Мои баллы 2 тура».
+          Каждый член жюри ставит свою оценку; в итог идёт средний балл жюри. Нажимайте «Сохранить» почаще —
           оценки можно менять. Когда проверите все работы, нажмите «Отправить»: после этого оценки изменить нельзя.</p>
         <div id="sentNote" class="sent-note" hidden></div>
         <div class="tbl-wrap"><table class="res" id="t2"></table></div>
@@ -87,9 +95,9 @@
     <div id="loading" class="loading" hidden><div class="spinner"></div></div>
   </main>
 
-  <script src="js/config.js?v=20261207a"></script>
-  <script src="js/demo-data.js?v=20261207a"></script>
-  <script src="js/api.js?v=20261207a"></script>
-  <script src="js/jury.js?v=20261207a"></script>
+  <script src="js/config.js?v=20261208a"></script>
+  <script src="js/demo-data.js?v=20261208a"></script>
+  <script src="js/api.js?v=20261208a"></script>
+  <script src="js/jury.js?v=20261208a"></script>
 </body>
 </html>

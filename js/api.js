@@ -208,8 +208,10 @@
           }
           var a = await this.handle({ action: 'admin', password: 'demo' });
           var mine = function (o) { return o['Предмет'] === 'Математика'; };
-          res = { ok: true, fio: 'Жюри Демо', subjects: ['Математика'], classes: [], lang: '', sent: d.jurySent || '',
-            results: a.results.filter(mine), uploads: a.uploads.filter(mine) };
+          res = { ok: true, fio: 'Жюри Демо', subjects: ['Математика'], classes: [], lang: '', sent: d.jurySent || '', max2: 10,
+            results: a.results.filter(mine), uploads: a.uploads.filter(mine).map(function (u) {
+              u['Мои баллы'] = u['Баллы']; u['Оценили'] = u['Баллы'] === '' ? 0 : 1; u['Жюри всего'] = 1; return u;
+            }) };
           break;
         }
         default: res = { ok: false, error: 'unknown_action' };

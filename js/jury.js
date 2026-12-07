@@ -128,15 +128,47 @@
     var g = {}, list = [];
     data.uploads.forEach(function (u) {
       var w = g[u.key];
-      if (!w) { w = g[u.key] = { key: u.key, r: u, files: [], score: '' }; list.push(w); }
+      if (!w) { w = g[u.key] = { key: u.key, r: u, files: [], score: '', avg: '', n: 0, of: 0 }; list.push(w); }
       w.files.push(u);
-      if (u['Баллы'] !== '' && u['Баллы'] != null) w.score = u['Баллы'];
+      var mine = 'Мои баллы' in u ? u['Мои баллы'] : u['Баллы'];
+      if (mine !== '' && mine != null) w.score = mine;
+      if (u['Баллы'] !== '' && u['Баллы'] != null) w.avg = Number(u['Баллы']);
+      w.n = u['Оценили'] || 0; w.of = u['Жюри всего'] || 0;
     });
     return list.sort(function (a, b) { return byClass(a.r, b.r); });
   }
 
+  function num(v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
+  function fmt(n) { return String(Math.round(n * 100) / 100).replace('.', ','); }
+
+  // Результаты за 2 тура: 1 тур + средний балл жюри за 2 тур; сверху — больший общий балл
+  function renderTotal() {
+    var g = {}, list = [];
+    function get(r) {
+      var p = g[r.key];
+      if (!p) { p = g[r.key] = { r: r, t1: null, t2: '', n: 0, of: 0 }; list.push(p); }
+      return p;
+    }
+    data.results.forEach(function (r) { var p = get(r); p.t1 = Math.max(p.t1 == null ? 0 : p.t1, num(r['Правильно'])); });
+    works().forEach(function (w) { var p = get(w.r); p.t2 = w.avg; p.n = w.n; p.of = w.of; });
+    list = list.filter(function (p) { return match(p.r); });
+    list.forEach(function (p) { p.total = (p.t1 || 0) + (p.t2 === '' ? 0 : p.t2); });
+    list.sort(function (a, b) { return b.total - a.total || String(a.r['ФИО']).localeCompare(String(b.r['ФИО']), 'ru'); });
+    var place = 0;
+    $('tTotal').innerHTML = '<thead><tr><th>Место</th><th>ФИО</th><th>Класс</th><th>Язык</th><th>Баллы 1 тура</th>' +
+      '<th>Баллы 2 тура<br><span class="muted">среднее жюри</span></th><th>Оценили жюри</th><th>Общий балл</th></tr></thead><tbody>' +
+      (list.length ? list.map(function (p, i) {
+        if (!i || p.total !== list[i - 1].total) place = i + 1;
+        return '<tr><td class="num"><b>' + place + '</b></td><td>' + esc(p.r['ФИО']) + '</td><td class="num">' + esc(p.r['Класс']) +
+          '</td><td>' + esc(p.r['Язык']) + '</td><td class="num">' + (p.t1 == null ? '—' : fmt(p.t1)) + '</td><td class="num">' +
+          (p.t2 === '' ? '—' : fmt(p.t2)) + '</td><td class="num">' + (p.of ? p.n + ' из ' + p.of : '—') +
+          '</td><td class="num total"><b>' + fmt(p.total) + '</b></td></tr>';
+      }).join('') : '<tr><td colspan="8" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
+  }
+
   function render() {
     var sent = !!data.sent;
+    renderTotal();
     var rows = data.results.filter(match).sort(byClass);
     $('t1').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Правильно</th>' +
       '<th>Неправильно</th><th>Без ответа</th><th>Баллы 1 тура</th><th>Статус</th><th>Уходы</th></tr></thead><tbody>' +
@@ -150,7 +182,7 @@
 
     var ws = works().filter(function (w) { return match(w.r); });
     var all = works(), graded = all.filter(function (w) { return (w.key in edits ? edits[w.key] : w.score) !== ''; }).length;
-    $('t2').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Файл (PDF)</th><th>Загружен</th><th>Баллы 2 тура</th></tr></thead><tbody>' +
+    $('t2').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Файл (PDF)</th><th>Загружен</th><th>Мои баллы 2 тура<br><span class="muted">от 0 до ' + max2() + '</span></th></tr></thead><tbody>' +
       (ws.length ? ws.map(function (w, i) {
         var v = w.key in edits ? edits[w.key] : w.score;
         return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(w.r['ФИО']) + '</td><td>' + esc(w.r['Район']) + '</td><td>' + esc(w.r['Школа']) +
@@ -158,7 +190,7 @@
           w.files.map(function (f) {
             return f['Ссылка'] ? '<a href="' + esc(f['Ссылка']) + '" target="_blank" rel="noopener">📄 ' + esc(f['Файл']) + '</a>' : '📄 ' + esc(f['Файл']);
           }).join('') + '</td><td>' + w.files.map(function (f) { return fmtTime(f['Время загрузки']); }).join('<br>') +
-          '</td><td><input class="score' + (w.key in edits ? ' changed' : '') + '" type="number" min="0" max="1000" step="0.5" inputmode="decimal" data-k="' +
+          '</td><td><input class="score' + (w.key in edits ? ' changed' : '') + '" type="number" min="0" max="' + max2() + '" step="0.5" inputmode="decimal" data-k="' +
           esc(w.key) + '" value="' + esc(v) + '"' + (sent ? ' disabled' : '') + '></td></tr>';
       }).join('') : '<tr><td colspan="9" class="muted">Пока нет загруженных работ</td></tr>') + '</tbody>';
     $('t2').querySelectorAll('input.score').forEach(function (inp) {
@@ -176,9 +208,10 @@
     if (!sent && !Object.keys(edits).length) $('saveInfo').textContent = 'Оценено работ: ' + graded + ' из ' + all.length;
   }
 
+  function max2() { return data && data.max2 || 10; }
   function badInput() {
     var bad = [].slice.call($('t2').querySelectorAll('input.score')).filter(function (i) { return i.value !== '' && !i.checkValidity(); });
-    if (bad.length) { bad[0].focus(); alert('Проверьте баллы: число от 0 (можно с половиной, например 7.5).'); return true; }
+    if (bad.length) { bad[0].focus(); alert('Проверьте баллы: число от 0 до ' + max2() + ' (можно с половиной, например 7.5).'); return true; }
     return false;
   }
 
