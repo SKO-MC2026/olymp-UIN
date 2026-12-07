@@ -12,7 +12,7 @@
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     cred = { fio: e.target.fio.value.trim(), password: e.target.pw.value.trim() };
-    request('load');
+    request('load', true); // вход — записывается в «Журнал_жюри»
   });
   // ---------------------------------------------------------- поиск ФИО жюри (с первой буквы)
   (function () {
@@ -80,11 +80,11 @@
     location.reload();
   });
 
-  async function request(op) {
+  async function request(op, login) {
     $('loading').hidden = false;
     var res;
     try {
-      res = await API.call('jury', { fio: cred.fio, password: cred.password, op: op, scores: op === 'load' ? undefined : edits });
+      res = await API.call('jury', { fio: cred.fio, password: cred.password, op: op, login: !!login, scores: op === 'load' ? undefined : edits });
     } catch (e) { $('loading').hidden = true; alert('Нет связи с сервером. Оценки не сохранены — попробуйте ещё раз.'); return false; }
     $('loading').hidden = true;
     if (!res.ok) {
