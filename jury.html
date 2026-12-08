@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Жюри олимпиады</title>
-  <link rel="stylesheet" href="css/style.css?v=20261208a">
+  <link rel="stylesheet" href="css/style.css?v=20261208b">
   <style>
     main { max-width: 1400px; }
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
@@ -20,6 +20,8 @@
     table.res th { white-space: normal; }
     table.res td.num { text-align: right; font-variant-numeric: tabular-nums; }
     table.res td.files a { display: block; }
+    table.files-tbl td { white-space: nowrap; }
+    table.files-tbl .btn { padding: 6px 12px; font-size: 14px; margin-right: 6px; }
     table.res td.total { font-size: 16px; color: var(--primary, #1f5fbf); }
     .st-ok { color: var(--ok); font-weight: 600; }
     .st-run { color: var(--warn); font-weight: 600; }
@@ -68,6 +70,11 @@
         <p class="muted" id="updated"></p>
       </div>
       <div class="card wide">
+        <h2>Задания и ответы 2 тура</h2>
+        <p class="muted">Только для жюри — ученики ответы не видят. PDF откроется в новой вкладке, Word (.docx) — скачается.</p>
+        <div class="tbl-wrap"><table class="res files-tbl" id="tFiles"></table></div>
+      </div>
+      <div class="card wide">
         <h2>Результаты за 2 тура</h2>
         <p class="muted">Общий балл = баллы 1 тура + баллы 2 тура (сумма оценок жюри ÷ число членов жюри, которые оценили работу).
           Сверху — больший общий балл. Чтобы увидеть места внутри класса, выберите класс вверху.</p>
@@ -95,9 +102,9 @@
     <div id="loading" class="loading" hidden><div class="spinner"></div></div>
   </main>
 
-  <script src="js/config.js?v=20261208a"></script>
-  <script src="js/demo-data.js?v=20261208a"></script>
-  <script src="js/api.js?v=20261208a"></script>
-  <script src="js/jury.js?v=20261208a"></script>
+  <script src="js/config.js?v=20261208b"></script>
+  <script src="js/demo-data.js?v=20261208b"></script>
+  <script src="js/api.js?v=20261208b"></script>
+  <script src="js/jury.js?v=20261208b"></script>
 </body>
 </html>

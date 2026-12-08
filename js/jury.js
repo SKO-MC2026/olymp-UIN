@@ -154,20 +154,58 @@
     list = list.filter(function (p) { return match(p.r); });
     list.forEach(function (p) { p.total = (p.t1 || 0) + (p.t2 === '' ? 0 : p.t2); });
     list.sort(function (a, b) { return b.total - a.total || String(a.r['ФИО']).localeCompare(String(b.r['ФИО']), 'ru'); });
-    var place = 0;
-    $('tTotal').innerHTML = '<thead><tr><th>Место</th><th>ФИО</th><th>Класс</th><th>Язык</th><th>Баллы 1 тура</th>' +
+    $('tTotal').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Класс</th><th>Язык</th><th>Баллы 1 тура</th>' +
       '<th>Баллы 2 тура<br><span class="muted">среднее жюри</span></th><th>Оценили жюри</th><th>Общий балл</th></tr></thead><tbody>' +
       (list.length ? list.map(function (p, i) {
-        if (!i || p.total !== list[i - 1].total) place = i + 1;
-        return '<tr><td class="num"><b>' + place + '</b></td><td>' + esc(p.r['ФИО']) + '</td><td class="num">' + esc(p.r['Класс']) +
+        return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(p.r['ФИО']) + '</td><td class="num">' + esc(p.r['Класс']) +
           '</td><td>' + esc(p.r['Язык']) + '</td><td class="num">' + (p.t1 == null ? '—' : fmt(p.t1)) + '</td><td class="num">' +
           (p.t2 === '' ? '—' : fmt(p.t2)) + '</td><td class="num">' + (p.of ? p.n + ' из ' + p.of : '—') +
           '</td><td class="num total"><b>' + fmt(p.total) + '</b></td></tr>';
       }).join('') : '<tr><td colspan="8" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
   }
 
+  // Задания и ответы 2 тура своего предмета: строки — класс и язык
+  function renderFiles() {
+    var files = data.files || [], rows = {}, keys = [];
+    files.forEach(function (f) {
+      var k = f.cls + '|' + f.lang;
+      if (!rows[k]) { rows[k] = { cls: f.cls, lang: f.lang }; keys.push(k); }
+      rows[k][f.kind] = f;
+    });
+    keys.sort();
+    function btn(f, label) {
+      return f ? '<button class="btn" data-fid="' + esc(f.id) + '" title="' + esc(f.name) + '">' + label + (/\.pdf$/i.test(f.name) ? ' (PDF)' : ' (Word)') + '</button>'
+        : '<span class="muted">нет файла</span>';
+    }
+    $('tFiles').innerHTML = '<thead><tr><th>Класс</th><th>Язык</th><th>Задание</th><th>Ответы и критерии</th></tr></thead><tbody>' +
+      (keys.length ? keys.map(function (k) {
+        var r = rows[k];
+        return '<tr><td class="num">' + esc(r.cls) + '</td><td>' + (r.lang === 'kaz' ? 'каз' : 'рус') + '</td><td>' + btn(r.task, '📄 Задание') +
+          '</td><td>' + btn(r.key, '🔑 Ответы') + '</td></tr>';
+      }).join('') : '<tr><td colspan="4" class="muted">Файлы ещё не загружены организатором</td></tr>') + '</tbody>';
+  }
+  $('tFiles').addEventListener('click', async function (e) {
+    var b = e.target.closest('button[data-fid]'); if (!b) return;
+    var f = (data.files || []).filter(function (x) { return x.id === b.getAttribute('data-fid'); })[0]; if (!f) return;
+    var pdf = /\.pdf$/i.test(f.name), win = pdf ? window.open('', '_blank') : null; // окно открываем сразу — иначе браузер заблокирует
+    if (win) win.document.write('<p style="font:16px sans-serif;padding:20px">Загрузка «' + esc(f.name) + '»…</p>');
+    $('loading').hidden = false;
+    var res;
+    try { res = await API.call('jury', { fio: cred.fio, password: cred.password, op: 'file', id: f.id }); }
+    catch (err) { res = { ok: false, error: 'net' }; }
+    $('loading').hidden = true;
+    if (!res.ok) { if (win) win.close(); alert(res.error === 'net' ? 'Нет связи с сервером. Попробуйте ещё раз.' : 'Не удалось открыть файл. Нажмите «Обновить» и попробуйте снова.'); return; }
+    var bin = atob(res.data), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([arr], { type: res.mime || 'application/octet-stream' }));
+    if (win) win.location.href = url;
+    else { var a = document.createElement('a'); a.href = url; a.download = res.name; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+  });
+
   function render() {
     var sent = !!data.sent;
+    renderFiles();
     renderTotal();
     var rows = data.results.filter(match).sort(byClass);
     $('t1').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Правильно</th>' +

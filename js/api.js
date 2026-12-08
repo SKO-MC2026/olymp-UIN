@@ -199,6 +199,10 @@
         }
         case 'jury': {
           if (String(req.fio || '').trim().toLowerCase() !== 'жюри демо' || req.password !== 'demo') { res = { ok: false, error: 'password' }; break; }
+          if (req.op === 'file') { // демо: вместо настоящего файла — короткий текст
+            var demoTxt = 'Демо-файл: ' + req.id + '. В настоящей олимпиаде здесь откроется файл с Google Диска.';
+            res = { ok: true, name: req.id + '.txt', mime: 'text/plain;charset=utf-8', data: btoa(unescape(encodeURIComponent(demoTxt))) }; break;
+          }
           if (req.op !== 'load' && d.jurySent) { res = { ok: false, error: 'sent' }; break; }
           if (req.op === 'save' || req.op === 'submit') {
             d.scores = d.scores || {};
@@ -208,7 +212,12 @@
           }
           var a = await this.handle({ action: 'admin', password: 'demo' });
           var mine = function (o) { return o['Предмет'] === 'Математика'; };
-          res = { ok: true, fio: 'Жюри Демо', subjects: ['Математика'], classes: [], lang: '', sent: d.jurySent || '', max2: 10,
+          var dfiles = [];
+          ['7', '8', '9'].forEach(function (c) { ['kaz', 'rus'].forEach(function (l) {
+            dfiles.push({ id: 'Задание_' + c + '_' + l, name: c + ' класс Математика ' + l + '.pdf', kind: 'task', cls: c, lang: l });
+            dfiles.push({ id: 'Ответы_' + c + '_' + l, name: c + ' класс Ответы Математика ' + l + '.docx', kind: 'key', cls: c, lang: l });
+          }); });
+          res = { ok: true, fio: 'Жюри Демо', subjects: ['Математика'], classes: [], lang: '', sent: d.jurySent || '', max2: 10, files: dfiles,
             results: a.results.filter(mine), uploads: a.uploads.filter(mine).map(function (u) {
               u['Мои баллы'] = u['Баллы']; u['Оценили'] = u['Баллы'] === '' ? 0 : 1; u['Жюри всего'] = 1; return u;
             }) };
