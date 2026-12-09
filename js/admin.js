@@ -59,9 +59,10 @@
     data.results.forEach(function (r) { cnt[nk(r)] = (cnt[nk(r)] || 0) + 1; });
     data.results.forEach(function (r) { r._dup = cnt[nk(r)] > 1; });
     data.results.forEach(function (r) {
-      r['Баллы 1 тура'] = num(r['Правильно']);
-      r['Баллы 2 тура'] = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
-      r['Итого'] = Math.round((num(r['Правильно']) + num(r['Баллы 2 тура'])) * 100) / 100;
+      r._ann = /^\s*аннул/i.test(String(r['Статус'] || '')); // результат аннулирован организатором — везде 0
+      r['Баллы 1 тура'] = r._ann ? 0 : num(r['Правильно']);
+      r['Баллы 2 тура'] = r._ann ? 0 : r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
+      r['Итого'] = Math.round((r['Баллы 1 тура'] + num(r['Баллы 2 тура'])) * 100) / 100;
     });
   }
   // команда = район/город + язык обучения: «Акжарский район (рус)», «Акжарский район (каз)»
@@ -89,8 +90,8 @@
       var k = teamName(r);
       var t = g[k] = g[k] || { name: k, n: 0, t1: 0, t2: 0, total: 0, pct: 0, members: [], rows: [] };
       t.rows.push(r);
-      t.n++; t.t1 += num(r['Правильно']); t.t2 += num(r['Баллы 2 тура']); t.total += r['Итого']; t.pct += num(r['Процент']);
-      t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + fmtN(r['Итого']) + ')');
+      t.n++; t.t1 += num(r['Баллы 1 тура'] != null ? r['Баллы 1 тура'] : r['Правильно']); t.t2 += num(r['Баллы 2 тура']); t.total += r['Итого']; t.pct += r._ann ? 0 : num(r['Процент']);
+      t.members.push(r['ФИО'] + ' (' + r['Предмет'] + ', ' + (r._ann ? 'аннулирован' : fmtN(r['Итого'])) + ')');
     });
     var list = Object.keys(g).map(function (k) { var t = g[k]; t.pct = Math.round(t.pct / t.n * 10) / 10; t.t1 = r2(t.t1); t.t2 = r2(t.t2); t.total = r2(t.total); return t; });
     list.sort(function (a, b) { return b.total - a.total || b.pct - a.pct || a.name.localeCompare(b.name, 'ru'); });
@@ -269,7 +270,7 @@
         var b2 = r['Баллы 2 тура'] === '' || r['Баллы 2 тура'] == null ? '' : num(r['Баллы 2 тура']);
         rows += '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
           cell(ti + 1, W[0], { vm: vm }) + cell(t.name, W[1], { vm: vm, jc: 'left' }) +
-          cell(r['ФИО'] || '', W[2], { jc: 'left' }) + cell(r['ФИО'] ? num(r['Правильно']) : '', W[3]) + cell(fmtN(b2), W[4]) +
+          cell((r['ФИО'] || '') + (r._ann ? ' (аннулирован)' : ''), W[2], { jc: 'left' }) + cell(r['ФИО'] ? num(r['Баллы 1 тура'] != null ? r['Баллы 1 тура'] : r['Правильно']) : '', W[3]) + cell(fmtN(b2), W[4]) +
           cell(fmtN(t.total), W[5], { vm: vm, bold: true }) + cell(t.place, W[6], { vm: vm, bold: true }) + '</w:tr>';
       });
     });

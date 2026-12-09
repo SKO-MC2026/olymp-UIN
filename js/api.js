@@ -169,7 +169,7 @@
               if (Number(a) === q.answer) { c++; return '+'; }
               wr++; return '-';
             });
-            var st = x.status !== 'завершён' && t > x.deadline + 60000 ? 'время вышло' : x.status;
+            var st = x.status !== 'завершён' && !/^аннул/i.test(x.status) && t > x.deadline + 60000 ? 'время вышло' : x.status;
             var subj = SUBJ[x.profile.subject];
             return { key: key, 'Баллы 2 тура': (d.scores || {})[key] == null ? '' : d.scores[key], 'ID': x.id, 'ФИО': x.profile.fio, 'Район': x.profile.district, 'Школа': x.profile.school,
               'Класс': x.profile.cls, 'Предмет': subj, 'Язык': x.profile.lang === 'kaz' ? 'каз' : 'рус',

@@ -113,6 +113,7 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fmtTime(ms) { return ms ? new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''; }
+  function isAnn(r) { return /^\s*аннул/i.test(String(r['Статус'] || '')); } // аннулирован организатором
   function fmtSec(ms) { return ms ? new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''; }
   // сколько времени ученик потратил на тест: от «Начало» до последнего сохранения (не дольше своего срока)
   function spent(r) {
@@ -158,15 +159,15 @@
       if (!p) { p = g[r.key] = { r: r, t1: null, t2: '', n: 0, of: 0 }; list.push(p); }
       return p;
     }
-    data.results.forEach(function (r) { var p = get(r); p.t1 = Math.max(p.t1 == null ? 0 : p.t1, num(r['Правильно'])); });
+    data.results.forEach(function (r) { var p = get(r); p.t1 = Math.max(p.t1 == null ? 0 : p.t1, num(r['Правильно'])); if (isAnn(r)) p.ann = true; });
     works().forEach(function (w) { var p = get(w.r); p.t2 = w.avg; p.n = w.n; p.of = w.of; });
     list = list.filter(function (p) { return match(p.r); });
-    list.forEach(function (p) { p.total = (p.t1 || 0) + (p.t2 === '' ? 0 : p.t2); });
+    list.forEach(function (p) { if (p.ann) { p.t1 = 0; p.t2 = 0; } p.total = (p.t1 || 0) + (p.t2 === '' ? 0 : p.t2); });
     list.sort(function (a, b) { return b.total - a.total || String(a.r['ФИО']).localeCompare(String(b.r['ФИО']), 'ru'); });
     $('tTotal').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Класс</th><th>Язык</th><th>Баллы 1 тура</th>' +
       '<th>Баллы 2 тура<br><span class="muted">среднее жюри</span></th><th>Оценили жюри</th><th>Общий балл</th></tr></thead><tbody>' +
       (list.length ? list.map(function (p, i) {
-        return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(p.r['ФИО']) + '</td><td class="num">' + esc(p.r['Класс']) +
+        return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(p.r['ФИО']) + (p.ann ? ' <span class="st-late">(аннулирован)</span>' : '') + '</td><td class="num">' + esc(p.r['Класс']) +
           '</td><td>' + esc(p.r['Язык']) + '</td><td class="num">' + (p.t1 == null ? '—' : fmt(p.t1)) + '</td><td class="num">' +
           (p.t2 === '' ? '—' : fmt(p.t2)) + '</td><td class="num">' + (p.of ? p.n + ' из ' + p.of : '—') +
           '</td><td class="num total"><b>' + fmt(p.total) + '</b></td></tr>';
@@ -225,7 +226,7 @@
         return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(r['ФИО']) + '</td><td>' + esc(r['Район']) + '</td><td>' + esc(r['Школа']) +
           '</td><td class="num">' + esc(r['Класс']) + '</td><td>' + esc(r['Язык']) + '</td><td class="num"><b>' + esc(r['Правильно']) +
           '</b> / ' + esc(r['Всего']) + '</td><td class="num">' + esc(r['Неправильно']) + '</td><td class="num">' + esc(r['Без ответа']) +
-          '</td><td class="num"><b>' + esc(r['Правильно']) + '</b></td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + fmtSec(r['Начало']) +
+          '</td><td class="num"><b>' + (isAnn(r) ? 0 : esc(r['Правильно'])) + '</b></td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + fmtSec(r['Начало']) +
           '</td><td class="num">' + fmtSec(r['Последнее сохранение']) + '</td><td class="num">' + spent(r) + '</td><td class="num">' + esc(r['Уходы со страницы']) + '</td></tr>';
       }).join('') : '<tr><td colspan="15" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
 
