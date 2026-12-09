@@ -958,9 +958,20 @@
   window.addEventListener('blur', function () {
     if (inTest()) { shieldOn(true); return; }
     // во 2 туре клик по документу задания (iframe) — тоже «blur», это не уход со страницы
-    if (inTask()) setTimeout(function () { if (document.activeElement !== $('taskFrame') && !document.hasFocus()) shieldOn(true); }, 0);
+    if (inTask()) setTimeout(function () { if (!picking && document.activeElement !== $('taskFrame') && !document.hasFocus()) shieldOn(true); }, 0);
   });
   window.addEventListener('focus', function () { if (inGuard() && !$('shield').hidden) toast(t('leaveWarn'), 4000); });
+  // 2 тур: если ученик щёлкнул по заданию (окно Google Диска внутри страницы), браузер уже не сообщает об уходе
+  // в другую программу. Поэтому дважды в секунду проверяем, есть ли у страницы фокус (вместе с заданием).
+  // окно выбора PDF для загрузки тоже забирает фокус — это не уход со страницы
+  var picking = false;
+  $('pdfInput').addEventListener('click', function () { picking = true; });
+  $('pdfInput').addEventListener('change', function () { picking = false; });
+  $('pdfInput').addEventListener('cancel', function () { picking = false; });
+  window.addEventListener('focus', function () { setTimeout(function () { picking = false; }, 300); });
+  setInterval(function () {
+    if (inTask() && !picking && $('shield').hidden && !document.hasFocus()) shieldOn(true);
+  }, 500);
   document.addEventListener('visibilitychange', function () {
     if (inTask()) { if (document.hidden) shieldOn(true); return; }
     if (!inTest() || !S.attempt) return;

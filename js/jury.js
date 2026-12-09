@@ -230,8 +230,10 @@
       }).join('') : '<tr><td colspan="15" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
 
     var ws = works().filter(function (w) { return match(w.r); });
+    var lv2 = {}; // уходы со страницы во 2 туре — из результатов ученика
+    data.results.forEach(function (r) { lv2[r.key] = Math.max(lv2[r.key] || 0, Number(r['Уходы 2 тура']) || 0); });
     var all = works(), graded = all.filter(function (w) { return (w.key in edits ? edits[w.key] : w.score) !== ''; }).length;
-    $('t2').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Файл (PDF)</th><th>Загружен</th><th>Мои баллы 2 тура<br><span class="muted">от 0 до ' + max2() + '</span></th></tr></thead><tbody>' +
+    $('t2').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Файл (PDF)</th><th>Загружен</th><th>Уходы во 2 туре</th><th>Мои баллы 2 тура<br><span class="muted">от 0 до ' + max2() + '</span></th></tr></thead><tbody>' +
       (ws.length ? ws.map(function (w, i) {
         var v = w.key in edits ? edits[w.key] : w.score;
         return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(w.r['ФИО']) + '</td><td>' + esc(w.r['Район']) + '</td><td>' + esc(w.r['Школа']) +
@@ -239,9 +241,9 @@
           w.files.map(function (f) {
             return f['Ссылка'] ? '<a href="' + esc(f['Ссылка']) + '" target="_blank" rel="noopener">📄 ' + esc(f['Файл']) + '</a>' : '📄 ' + esc(f['Файл']);
           }).join('') + '</td><td>' + w.files.map(function (f) { return fmtTime(f['Время загрузки']); }).join('<br>') +
-          '</td><td><input class="score' + (w.key in edits ? ' changed' : '') + '" type="number" min="0" max="' + max2() + '" step="0.5" inputmode="decimal" data-k="' +
+          '</td><td class="num' + (lv2[w.key] ? ' st-late' : '') + '">' + (lv2[w.key] || 0) + '</td><td><input class="score' + (w.key in edits ? ' changed' : '') + '" type="number" min="0" max="' + max2() + '" step="0.5" inputmode="decimal" data-k="' +
           esc(w.key) + '" value="' + esc(v) + '"' + (sent ? ' disabled' : '') + '></td></tr>';
-      }).join('') : '<tr><td colspan="9" class="muted">Пока нет загруженных работ</td></tr>') + '</tbody>';
+      }).join('') : '<tr><td colspan="10" class="muted">Пока нет загруженных работ</td></tr>') + '</tbody>';
     $('t2').querySelectorAll('input.score').forEach(function (inp) {
       inp.addEventListener('input', function () {
         var k = inp.getAttribute('data-k');
