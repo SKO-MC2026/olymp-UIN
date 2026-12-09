@@ -95,7 +95,12 @@
     });
     var list = Object.keys(g).map(function (k) { var t = g[k]; t.pct = Math.round(t.pct / t.n * 10) / 10; t.t1 = r2(t.t1); t.t2 = r2(t.t2); t.total = r2(t.total); return t; });
     list.sort(function (a, b) { return b.total - a.total || b.pct - a.pct || a.name.localeCompare(b.name, 'ru'); });
-    list.forEach(function (t, i) { t.place = i && t.total === list[i - 1].total ? list[i - 1].place : i + 1; });
+    // призовые места: одно 1-е, два 2-х, три 3-х; остальные команды без места.
+    // Одинаковая сумма баллов — одинаковое место.
+    list.forEach(function (t, i) {
+      if (i && t.total === list[i - 1].total) { t.place = list[i - 1].place; return; }
+      t.place = i < 1 ? 1 : i < 3 ? 2 : i < 6 ? 3 : '';
+    });
     return list;
   }
   function renderTeams() {
@@ -103,7 +108,7 @@
     $('tTeam').innerHTML = '<thead><tr><th>Место</th><th>Команда</th><th>Участников</th><th>Баллы 1 тура</th><th>Баллы 2 тура<br><small>среднее жюри</small></th><th>Итого<br><small>макс. 180</small></th><th>Средний % теста</th><th>Состав</th></tr></thead><tbody>' +
       list.map(function (t) {
         var medal = t.place === 1 ? '🥇 ' : t.place === 2 ? '🥈 ' : t.place === 3 ? '🥉 ' : '';
-        return '<tr><td class="num">' + medal + t.place + '</td><td><b>' + esc(t.name) + '</b></td>' +
+        return '<tr><td class="num">' + (t.place ? medal + t.place : '—') + '</td><td><b>' + esc(t.name) + '</b></td>' +
           '<td class="num">' + t.n + '</td><td class="num">' + fmtN(t.t1) + '</td><td class="num">' + fmtN(t.t2) + '</td><td class="num"><b>' + fmtN(t.total) + '</b></td>' +
           '<td class="num">' + t.pct + '%</td><td class="members">' + esc(t.members.join('; ')) + '</td></tr>';
       }).join('') + '</tbody>';
