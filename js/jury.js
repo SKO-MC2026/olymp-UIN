@@ -113,6 +113,15 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fmtTime(ms) { return ms ? new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''; }
+  function fmtSec(ms) { return ms ? new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''; }
+  // сколько времени ученик потратил на тест: от «Начало» до последнего сохранения (не дольше своего срока)
+  function spent(r) {
+    var st = Number(r['Начало']) || 0; if (!st) return '';
+    var end = r['Статус'] === 'идёт тест' ? API.now() : Number(r['Последнее сохранение']) || st;
+    if (Number(r['Срок'])) end = Math.min(end, Number(r['Срок']));
+    var s = Math.max(0, Math.round((end - st) / 1000)), m = Math.floor(s / 60);
+    return (m ? m + ' мин ' : '') + (s % 60) + ' с';
+  }
   function match(r) {
     var c = $('fCls').value, l = $('fLang').value, q = $('fText').value.toLowerCase().trim();
     return (!c || String(r['Класс']) === c) && (!l || r['Язык'] === l) &&
@@ -209,14 +218,16 @@
     renderTotal();
     var rows = data.results.filter(match).sort(byClass);
     $('t1').innerHTML = '<thead><tr><th>№</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Язык</th><th>Правильно</th>' +
-      '<th>Неправильно</th><th>Без ответа</th><th>Баллы 1 тура</th><th>Статус</th><th>Уходы</th></tr></thead><tbody>' +
+      '<th>Неправильно</th><th>Без ответа</th><th>Баллы 1 тура</th><th>Статус</th><th>Начало</th><th>Последнее сохранение</th>' +
+      '<th>Затрачено</th><th>Уходы</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (r, i) {
         var st = r['Статус'], cls = st === 'завершён' ? 'st-ok' : st === 'идёт тест' ? 'st-run' : 'st-late';
         return '<tr><td class="num">' + (i + 1) + '</td><td>' + esc(r['ФИО']) + '</td><td>' + esc(r['Район']) + '</td><td>' + esc(r['Школа']) +
           '</td><td class="num">' + esc(r['Класс']) + '</td><td>' + esc(r['Язык']) + '</td><td class="num"><b>' + esc(r['Правильно']) +
           '</b> / ' + esc(r['Всего']) + '</td><td class="num">' + esc(r['Неправильно']) + '</td><td class="num">' + esc(r['Без ответа']) +
-          '</td><td class="num"><b>' + esc(r['Правильно']) + '</b></td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + esc(r['Уходы со страницы']) + '</td></tr>';
-      }).join('') : '<tr><td colspan="12" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
+          '</td><td class="num"><b>' + esc(r['Правильно']) + '</b></td><td class="' + cls + '">' + esc(st) + '</td><td class="num">' + fmtSec(r['Начало']) +
+          '</td><td class="num">' + fmtSec(r['Последнее сохранение']) + '</td><td class="num">' + spent(r) + '</td><td class="num">' + esc(r['Уходы со страницы']) + '</td></tr>';
+      }).join('') : '<tr><td colspan="15" class="muted">Пока нет результатов</td></tr>') + '</tbody>';
 
     var ws = works().filter(function (w) { return match(w.r); });
     var all = works(), graded = all.filter(function (w) { return (w.key in edits ? edits[w.key] : w.score) !== ''; }).length;
