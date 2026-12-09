@@ -49,6 +49,14 @@
 
   var COLS = ['ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Правильно', 'Неправильно', 'Без ответа', 'Баллы 1 тура', 'Баллы 2 тура', 'Итого', 'Статус', 'Начало', 'Последнее сохранение', 'Уходы со страницы', 'Уходы 2 тура', 'Тур 2 завершён'];
   function r2(n) { return Math.round(n * 100) / 100; }
+  // «2 из 3»: красным — никто не оценил, жёлтым — оценили не все, зелёным — все
+  function ofText(r) { return r['Жюри всего'] == null ? '' : (r['Оценили'] || 0) + ' из ' + r['Жюри всего']; }
+  function ofCell(r) {
+    var n = r['Оценили'] || 0, of = r['Жюри всего'];
+    if (of == null) return '<td></td>';
+    var cls = !of ? '' : n >= of ? 'st-ok' : n ? 'st-run' : 'st-late';
+    return '<td class="num ' + cls + '"><b>' + esc(ofText(r)) + '</b></td>';
+  }
   function fmtN(v) { return v === '' || v == null ? '' : String(r2(Number(v))).replace('.', ','); } // 9,33 — с запятой
   function num(v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : 0; }
   // личный балл = правильные ответы 1 тура + баллы 2 тура
@@ -150,12 +158,12 @@
       return '<span class="jury-chip ' + (j.sent ? 'sent' : '') + '">' + (j.sent ? '✅ ' : '⏳ ') + esc(j.fio) + ' (' + esc(j.subjects) + ')' +
         (j.sent ? ' — отправлено ' + esc(j.sent) : '') + '</span>';
     }).join(' ') : 'Список жюри пуст — заполните лист «Жюри» в Google Таблице.';
-    $('t2').innerHTML = '<thead><tr><th>Время</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Предмет</th><th>Язык</th><th>Файл</th><th>КБ</th><th>Баллы</th><th>Жюри</th></tr></thead><tbody>' +
+    $('t2').innerHTML = '<thead><tr><th>Время</th><th>ФИО</th><th>Район</th><th>Школа</th><th>Класс</th><th>Предмет</th><th>Язык</th><th>Файл</th><th>КБ</th><th>Баллы<br><span class="muted">среднее</span></th><th>Оценили жюри</th><th>Оценки жюри</th></tr></thead><tbody>' +
       u.map(function (r) {
         return '<tr><td>' + fmtTime(r['Время загрузки']) + '</td><td>' + esc(r['ФИО']) + '</td><td>' + esc(r['Район']) + '</td><td>' + esc(r['Школа']) +
           '</td><td>' + esc(r['Класс']) + '</td><td>' + esc(r['Предмет']) + '</td><td>' + esc(r['Язык']) + '</td><td>' +
           (r['Ссылка'] ? '<a href="' + esc(r['Ссылка']) + '" target="_blank" rel="noopener">' + esc(r['Файл']) + '</a>' : esc(r['Файл'])) +
-          '</td><td class="num">' + esc(r['Размер, КБ']) + '</td><td class="num"><b>' + esc(r['Баллы']) + '</b></td><td>' + esc(r['Жюри']) + '</td></tr>';
+          '</td><td class="num">' + esc(r['Размер, КБ']) + '</td><td class="num"><b>' + esc(fmtN(r['Баллы'])) + '</b></td>' + ofCell(r) + '<td>' + esc(r['Оценки'] || r['Жюри']) + '</td></tr>';
       }).join('') + '</tbody>';
   }
 
@@ -222,9 +230,9 @@
     XLSX.utils.book_append_sheet(wb, ws3, 'Сводка');
 
     // Лист 4: 2 тур
-    var ua = [['Время загрузки', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Файл', 'Ссылка', 'Размер, КБ', 'Баллы', 'Жюри']].concat(
+    var ua = [['Время загрузки', 'ФИО', 'Район', 'Школа', 'Класс', 'Предмет', 'Язык', 'Файл', 'Ссылка', 'Размер, КБ', 'Баллы (среднее)', 'Оценили жюри', 'Оценки жюри']].concat(
       data.uploads.map(function (r) {
-        return [fmtTime(r['Время загрузки']), r['ФИО'], r['Район'], r['Школа'], Number(r['Класс']), r['Предмет'], r['Язык'], r['Файл'], r['Ссылка'], r['Размер, КБ'], r['Баллы'], r['Жюри']];
+        return [fmtTime(r['Время загрузки']), r['ФИО'], r['Район'], r['Школа'], Number(r['Класс']), r['Предмет'], r['Язык'], r['Файл'], r['Ссылка'], r['Размер, КБ'], r['Баллы'], ofText(r), r['Оценки'] || r['Жюри']];
       }));
     var ws4 = XLSX.utils.aoa_to_sheet(ua);
     for (var j = 1; j < ua.length; j++) {

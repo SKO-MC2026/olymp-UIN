@@ -182,7 +182,8 @@
             var sc = (d.scores || {})[u.key];
             return { key: u.key, 'Время загрузки': u.time, 'ID': '', 'ФИО': u.profile.fio, 'Район': u.profile.district, 'Школа': u.profile.school,
               'Класс': u.profile.cls, 'Предмет': SUBJ[u.profile.subject], 'Язык': u.profile.lang === 'kaz' ? 'каз' : 'рус', 'Файл': u.name,
-              'Ссылка': 'demo-task.html', 'Размер, КБ': u.size, 'Баллы': sc == null ? '' : sc, 'Жюри': sc == null || sc === '' ? '' : 'Жюри Демо' };
+              'Ссылка': 'demo-task.html', 'Размер, КБ': u.size, 'Баллы': sc == null ? '' : sc, 'Жюри': sc == null || sc === '' ? '' : 'Жюри Демо',
+              'Оценили': sc == null || sc === '' ? 0 : 1, 'Жюри всего': 2, 'Оценки': sc == null || sc === '' ? '' : 'Жюри Демо — ' + sc };
           });
           res = { ok: true, results: rows, uploads: ups, windows: w,
             jury: [{ fio: 'Жюри Демо', subjects: 'Математика', sent: d.jurySent || '' }] };
